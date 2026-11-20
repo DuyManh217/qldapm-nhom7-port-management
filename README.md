@@ -43,8 +43,10 @@ spms_app/
 ## 🚀 Hướng dẫn khởi chạy ứng dụng
 
 ### 1. Cài đặt thư viện phụ thuộc:
-```bash
+```powershell
 pip install flask
+# Trên Windows nếu chưa add Python vào PATH:
+py -m pip install flask
 ```
 
 ### 2. Chạy Server:
@@ -52,10 +54,18 @@ Bạn có thể khởi động server bằng một trong hai cách:
 ```powershell
 python run_demo.py
 ```
-*hoặc*
+*hoặc trên Windows:*
+```powershell
+py run_demo.py
+```
+
+*hoặc:*
 ```powershell
 python backend/app.py
+# (hoặc: py backend/app.py)
 ```
+
+> 💡 **Lưu ý trên Windows:** Nếu gặp lỗi `python : The term 'python' is not recognized`, do biến môi trường PATH chưa trỏ tới Python, bạn chỉ cần thay `python` bằng `py` (ví dụ `py run_demo.py` và `py run_tests.py`), vì Windows Python Launcher `py.exe` luôn được tích hợp sẵn trong hệ thống.
 
 Sau khi server khởi động thành công, truy cập các địa chỉ trên trình duyệt:
 - **Cổng điều hành hợp nhất**: [http://localhost:8088/](http://localhost:8088/)
