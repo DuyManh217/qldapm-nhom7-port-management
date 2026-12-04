@@ -209,7 +209,8 @@ class PostgresConnectionWrapper:
     # --------------------------------------------------------------------------
     def __init__(self, raw_conn):
         self._conn = raw_conn
-        self._conn.autocommit = True
+        # Sử dụng transaction tường minh thay vì autocommit để hỗ trợ rollback an toàn
+        self._conn.autocommit = False
         self.row_factory = None
 
     # --------------------------------------------------------------------------
@@ -228,11 +229,8 @@ class PostgresConnectionWrapper:
     # Giá trị trả về: Không
     # --------------------------------------------------------------------------
     def commit(self):
-        try:
-            if not self._conn.autocommit:
-                self._conn.commit()
-        except Exception:
-            pass
+        if not self._conn.closed and not self._conn.autocommit:
+            self._conn.commit()
 
     # --------------------------------------------------------------------------
     # Function: rollback
@@ -241,10 +239,8 @@ class PostgresConnectionWrapper:
     # Giá trị trả về: Không
     # --------------------------------------------------------------------------
     def rollback(self):
-        try:
+        if not self._conn.closed:
             self._conn.rollback()
-        except Exception:
-            pass
 
     # --------------------------------------------------------------------------
     # Function: close
@@ -253,7 +249,18 @@ class PostgresConnectionWrapper:
     # Giá trị trả về: Không
     # --------------------------------------------------------------------------
     def close(self):
-        self._conn.close()
+        if not self._conn.closed:
+            self._conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type is not None:
+            self.rollback()
+        else:
+            self.commit()
+        return False
 
     # --------------------------------------------------------------------------
     # Function: execute
