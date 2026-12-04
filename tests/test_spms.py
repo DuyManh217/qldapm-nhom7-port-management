@@ -22,7 +22,8 @@ if backend_dir not in sys.path:
 from app import app
 from vessel_berth_backend import check_berth_collision
 from yard_container_backend import evaluate_stacking_rules
-from db import get_db, seed_data, seed_auth_data
+from db import get_db, seed_data, seed_auth_data, ensure_approver_role_and_user
+from auth_utils import create_access_token
 
 class SPMSTestSuite(unittest.TestCase):
     def setUp(self):
@@ -36,13 +37,31 @@ class SPMSTestSuite(unittest.TestCase):
         cur.execute("DELETE FROM tbl_port_calls;")
         cur.execute("DELETE FROM tbl_vessels;")
         cur.execute("DELETE FROM tbl_berths;")
-        cur.execute("DELETE FROM spms_users WHERE user_id NOT IN ('USR-001','USR-002','USR-003','USR-004','USR-005','USR-006');")
+        cur.execute("DELETE FROM spms_users WHERE user_id NOT IN ('USR-001','USR-002','USR-003','USR-004','USR-005','USR-006','USR-007');")
         conn.commit()
         seed_data(conn)
         cur.execute("SELECT COUNT(*) FROM spms_users;")
         if cur.fetchone()[0] == 0:
             seed_auth_data(conn)
+        ensure_approver_role_and_user(conn)
         conn.close()
+        self._token_cache = {}
+
+    def _auth_headers(self, username="admin", password=None):
+        pw_map = {
+            "admin": "Admin@123",
+            "dispatcher1": "Dispatch@123",
+            "operator1": "Oper@123",
+            "security1": "Sec@123",
+            "accountant1": "Acc@123",
+            "customer1": "Cust@123",
+            "approver1": "Approve@123",
+        }
+        pwd = password or pw_map[username]
+        if username not in self._token_cache:
+            res = self.client.post("/api/v1/auth/login", json={"username": username, "password": pwd})
+            self._token_cache[username] = res.get_json()["data"]["access_token"]
+        return {"Authorization": f"Bearer {self._token_cache[username]}"}
 
     def test_01_index_route(self):
         response = self.client.get("/")
@@ -57,28 +76,28 @@ class SPMSTestSuite(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
     def test_04_get_vessels(self):
-        response = self.client.get("/api/v1/vessels")
+        response = self.client.get("/api/v1/vessels", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertIsInstance(data, list)
         self.assertGreater(len(data), 0)
 
     def test_05_get_berths(self):
-        response = self.client.get("/api/v1/berths")
+        response = self.client.get("/api/v1/berths", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertIsInstance(data, list)
         self.assertEqual(len(data), 6)
 
     def test_06_get_port_calls(self):
-        response = self.client.get("/api/v1/port-calls")
+        response = self.client.get("/api/v1/port-calls", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertIsInstance(data, list)
 
     def test_07_port_call_invalid_imo(self):
         payload = {"imo": "12345"}  # invalid length
-        response = self.client.post("/api/v1/port-calls", json=payload)
+        response = self.client.post("/api/v1/port-calls", json=payload, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 400)
         data = response.get_json()
         self.assertEqual(data["code"], "ERR_INVALID_IMO")
@@ -89,7 +108,7 @@ class SPMSTestSuite(unittest.TestCase):
             "berth_id": "B6",
             "draft": 15.8  # B6 depth is 14.5m
         }
-        response = self.client.post("/api/v1/port-calls", json=payload)
+        response = self.client.post("/api/v1/port-calls", json=payload, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 422)
         data = response.get_json()
         self.assertEqual(data["code"], "ERR_DRAFT_EXCEEDS")
@@ -103,7 +122,7 @@ class SPMSTestSuite(unittest.TestCase):
             "start_time": "2026-11-07 07:00",
             "duration_hours": 4
         }
-        response = self.client.post("/api/v1/port-calls", json=payload)
+        response = self.client.post("/api/v1/port-calls", json=payload, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 409)
         data = response.get_json()
         self.assertEqual(data["code"], "ERR_BERTH_COLLISION_DETECTED")
@@ -116,27 +135,27 @@ class SPMSTestSuite(unittest.TestCase):
             "start_time": "2026-11-25 14:00",
             "end_time": "2026-11-24 10:00"
         }
-        response = self.client.post("/api/v1/port-calls", json=payload)
+        response = self.client.post("/api/v1/port-calls", json=payload, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 400)
         data = response.get_json()
         self.assertEqual(data["code"], "ERR_INVALID_SCHEDULE")
 
     def test_10_ai_optimize_berth(self):
-        response = self.client.post("/api/v1/ai/optimize-berth")
+        response = self.client.post("/api/v1/ai/optimize-berth", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertEqual(data["code"], "SUCCESS")
         self.assertGreater(data["scheduled_vessels_count"], 0)
 
     def test_11_yard_slots(self):
-        response = self.client.get("/api/v1/yard/slots?block=A")
+        response = self.client.get("/api/v1/yard/slots?block=A", headers=self._auth_headers('operator1'))
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertIsInstance(data, list)
         self.assertGreater(len(data), 0)
 
     def test_12_yard_containers(self):
-        response = self.client.get("/api/v1/yard/containers")
+        response = self.client.get("/api/v1/yard/containers", headers=self._auth_headers('operator1'))
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertIsInstance(data, list)
@@ -168,7 +187,7 @@ class SPMSTestSuite(unittest.TestCase):
         self.assertIn("chưa có container đỡ", msg)
 
     def test_15_integration_tests_endpoint(self):
-        response = self.client.post("/api/v1/tests/run-all")
+        response = self.client.post("/api/v1/tests/run-all", headers=self._auth_headers('admin'))
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertGreaterEqual(data["total"], 25)
@@ -185,14 +204,14 @@ class SPMSTestSuite(unittest.TestCase):
             "dwt": 32000,
             "teu": 2200
         }
-        response = self.client.post("/api/v1/vessels", json=payload)
+        response = self.client.post("/api/v1/vessels", json=payload, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 201)
         data = response.get_json()
         self.assertEqual(data["code"], "SUCCESS")
         self.assertEqual(data["data"]["name"], "VN STAR 01")
 
         # Verify it now appears in GET /api/v1/vessels
-        v_res = self.client.get("/api/v1/vessels")
+        v_res = self.client.get("/api/v1/vessels", headers=self._auth_headers('dispatcher1'))
         v_data = v_res.get_json()
         imos = [v["imo"] for v in v_data]
         self.assertIn("9988776", imos)
@@ -206,7 +225,7 @@ class SPMSTestSuite(unittest.TestCase):
             "beam": 40.0,
             "max_draft": 14.0
         }
-        response = self.client.post("/api/v1/vessels", json=payload)
+        response = self.client.post("/api/v1/vessels", json=payload, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 409)
         data = response.get_json()
         self.assertEqual(data["code"], "ERR_VESSEL_EXISTS")
@@ -218,7 +237,7 @@ class SPMSTestSuite(unittest.TestCase):
             "name": "INVALID IMO",
             "loa": 200.0
         }
-        response = self.client.post("/api/v1/vessels", json=payload)
+        response = self.client.post("/api/v1/vessels", json=payload, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 400)
         data = response.get_json()
         self.assertEqual(data["code"], "ERR_INVALID_IMO")
@@ -229,20 +248,20 @@ class SPMSTestSuite(unittest.TestCase):
             "name": "INVALID LOA",
             "loa": -10.0
         }
-        response2 = self.client.post("/api/v1/vessels", json=payload2)
+        response2 = self.client.post("/api/v1/vessels", json=payload2, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response2.status_code, 400)
         data2 = response2.get_json()
         self.assertEqual(data2["code"], "ERR_INVALID_DIMENSIONS")
 
     def test_19_delete_port_call(self):
         # Delete an existing port call
-        res = self.client.delete("/api/v1/port-calls/CALL-2026-001")
+        res = self.client.delete("/api/v1/port-calls/CALL-2026-001", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["code"], "SUCCESS")
 
         # Deleting a non-existent port call returns 404
-        res2 = self.client.delete("/api/v1/port-calls/NON_EXISTENT_CALL")
+        res2 = self.client.delete("/api/v1/port-calls/NON_EXISTENT_CALL", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(res2.status_code, 404)
 
     def test_20_delete_vessel(self):
@@ -254,20 +273,20 @@ class SPMSTestSuite(unittest.TestCase):
             "beam": 25.0,
             "max_draft": 10.0
         }
-        self.client.post("/api/v1/vessels", json=temp_payload)
+        self.client.post("/api/v1/vessels", json=temp_payload, headers=self._auth_headers('dispatcher1'))
 
         # Deleting the vessel should succeed
-        res = self.client.delete("/api/v1/vessels/8877665")
+        res = self.client.delete("/api/v1/vessels/8877665", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["code"], "SUCCESS")
 
         # Deleting it again should return 404
-        res2 = self.client.delete("/api/v1/vessels/8877665")
+        res2 = self.client.delete("/api/v1/vessels/8877665", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(res2.status_code, 404)
 
         # Deleting a vessel currently docked (e.g. 9234567 TAN CANG GLORY at CALL-2026-002) returns 409
-        res3 = self.client.delete("/api/v1/vessels/9234567")
+        res3 = self.client.delete("/api/v1/vessels/9234567", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(res3.status_code, 409)
         data3 = res3.get_json()
         self.assertEqual(data3["code"], "ERR_VESSEL_CURRENTLY_DOCKED")
@@ -279,7 +298,7 @@ class SPMSTestSuite(unittest.TestCase):
             "target_slot_id": "A-01-02-1",
             "operator": "RTG-01"
         }
-        res = self.client.post("/api/v1/yard/atomic-move", json=payload)
+        res = self.client.post("/api/v1/yard/atomic-move", json=payload, headers=self._auth_headers('operator1'))
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["code"], "SUCCESS")
@@ -287,24 +306,24 @@ class SPMSTestSuite(unittest.TestCase):
 
     def test_22_manual_atomic_move_errors(self):
         # Non-existent container -> 404
-        res1 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "FAKE9999999", "target_slot_id": "A-01-02-1"})
+        res1 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "FAKE9999999", "target_slot_id": "A-01-02-1"}, headers=self._auth_headers('operator1'))
         self.assertEqual(res1.status_code, 404)
 
         # Non-existent slot -> 404
-        res2 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "MSCU1294801", "target_slot_id": "Z-99-99-9"})
+        res2 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "MSCU1294801", "target_slot_id": "Z-99-99-9"}, headers=self._auth_headers('operator1'))
         self.assertEqual(res2.status_code, 404)
 
         # Stacking violation: place reefer on non-reefer slot -> 422
-        res3 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "TCKU9012384", "target_slot_id": "A-02-01-1"})
+        res3 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "TCKU9012384", "target_slot_id": "A-02-01-1"}, headers=self._auth_headers('operator1'))
         self.assertEqual(res3.status_code, 422)
 
         # Stacking violation: attempt to lift bottom container EMCU8921470 while MSCU1294801 is on top -> 422
-        res4 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "EMCU8921470", "target_slot_id": "A-01-03-1"})
+        res4 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "EMCU8921470", "target_slot_id": "A-01-03-1"}, headers=self._auth_headers('operator1'))
         self.assertEqual(res4.status_code, 422)
         self.assertIn("đang bị container ở tầng trên", res4.get_json()["message"])
 
         # Stacking violation: attempt to self-stack on tier 2 (floating) -> 422
-        res5 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "TCKU9012384", "target_slot_id": "A-01-04-2"})
+        res5 = self.client.post("/api/v1/yard/atomic-move", json={"container_no": "TCKU9012384", "target_slot_id": "A-01-04-2"}, headers=self._auth_headers('operator1'))
         self.assertEqual(res5.status_code, 422)
         self.assertIn("vị trí của chính nó", res5.get_json()["message"])
 
@@ -317,7 +336,7 @@ class SPMSTestSuite(unittest.TestCase):
             "is_reefer": False,
             "slot_id": "A-01-03-1"
         }
-        res = self.client.post("/api/v1/yard/containers", json=payload)
+        res = self.client.post("/api/v1/yard/containers", json=payload, headers=self._auth_headers('operator1'))
         self.assertEqual(res.status_code, 201)
         data = res.get_json()
         self.assertEqual(data["code"], "SUCCESS")
@@ -325,11 +344,11 @@ class SPMSTestSuite(unittest.TestCase):
 
     def test_24_create_container_validation_errors(self):
         # Invalid format container number
-        res1 = self.client.post("/api/v1/yard/containers", json={"container_no": "A"})
+        res1 = self.client.post("/api/v1/yard/containers", json={"container_no": "A"}, headers=self._auth_headers('operator1'))
         self.assertEqual(res1.status_code, 400)
 
         # Duplicate container
-        res2 = self.client.post("/api/v1/yard/containers", json={"container_no": "EMCU8921470"})
+        res2 = self.client.post("/api/v1/yard/containers", json={"container_no": "EMCU8921470"}, headers=self._auth_headers('operator1'))
         self.assertEqual(res2.status_code, 409)
 
         # Stacking violation: reefer on non-reefer slot
@@ -339,7 +358,7 @@ class SPMSTestSuite(unittest.TestCase):
             "weight_kg": 20000,
             "is_reefer": True,
             "slot_id": "A-01-02-1" # Not a reefer slot
-        })
+        }, headers=self._auth_headers('operator1'))
         self.assertEqual(res3.status_code, 422)
 
     def test_25_update_container(self):
@@ -347,7 +366,7 @@ class SPMSTestSuite(unittest.TestCase):
             "iso_type": "40GP",
             "weight_kg": 25000
         }
-        res = self.client.put("/api/v1/yard/containers/EMCU8921470", json=payload)
+        res = self.client.put("/api/v1/yard/containers/EMCU8921470", json=payload, headers=self._auth_headers('operator1'))
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["data"]["iso_type"], "40GP")
@@ -355,17 +374,17 @@ class SPMSTestSuite(unittest.TestCase):
 
     def test_26_delete_container(self):
         # Blocked: attempt to delete bottom container EMCU8921470 while MSCU1294801 is on top
-        res1 = self.client.delete("/api/v1/yard/containers/EMCU8921470")
+        res1 = self.client.delete("/api/v1/yard/containers/EMCU8921470", headers=self._auth_headers('operator1'))
         self.assertEqual(res1.status_code, 422)
         self.assertIn("đang bị container", res1.get_json()["message"])
 
         # Success: delete top container MSCU1294801
-        res2 = self.client.delete("/api/v1/yard/containers/MSCU1294801")
+        res2 = self.client.delete("/api/v1/yard/containers/MSCU1294801", headers=self._auth_headers('operator1'))
         self.assertEqual(res2.status_code, 200)
         self.assertEqual(res2.get_json()["code"], "SUCCESS")
 
         # Now bottom container can be deleted
-        res3 = self.client.delete("/api/v1/yard/containers/EMCU8921470")
+        res3 = self.client.delete("/api/v1/yard/containers/EMCU8921470", headers=self._auth_headers('operator1'))
         self.assertEqual(res3.status_code, 200)
 
     def test_27_update_vessel(self):
@@ -375,7 +394,7 @@ class SPMSTestSuite(unittest.TestCase):
             "max_draft": 16.5,
             "carrier": "Evergreen Marine Corp"
         }
-        res = self.client.put("/api/v1/vessels/9321483", json=payload)
+        res = self.client.put("/api/v1/vessels/9321483", json=payload, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["code"], "SUCCESS")
@@ -383,11 +402,11 @@ class SPMSTestSuite(unittest.TestCase):
         self.assertEqual(data["data"]["max_draft"], 16.5)
 
         # Updating non-existent vessel -> 404
-        res2 = self.client.put("/api/v1/vessels/9999999", json={"name": "FAKE"})
+        res2 = self.client.put("/api/v1/vessels/9999999", json={"name": "FAKE"}, headers=self._auth_headers('dispatcher1'))
         self.assertEqual(res2.status_code, 404)
 
     def test_28_vessel_kpi_endpoint(self):
-        res = self.client.get("/api/v1/vessel/kpi")
+        res = self.client.get("/api/v1/vessel/kpi", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["total_berth_meters"], 2040.0)
@@ -397,7 +416,7 @@ class SPMSTestSuite(unittest.TestCase):
         self.assertGreater(data["moves_rate_per_hour"], 0)
 
     def test_29_yard_kpi_endpoint(self):
-        res = self.client.get("/api/v1/yard/kpi")
+        res = self.client.get("/api/v1/yard/kpi", headers=self._auth_headers('operator1'))
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertGreater(data["total_slots"], 0)
@@ -407,7 +426,7 @@ class SPMSTestSuite(unittest.TestCase):
         self.assertIn("distributed_lock_status", data)
 
     def test_30_simulate_race_condition(self):
-        res = self.client.post("/api/v1/yard/simulate-race-condition")
+        res = self.client.post("/api/v1/yard/simulate-race-condition", headers=self._auth_headers('admin'))
         self.assertEqual(res.status_code, 409)
         data = res.get_json()
         self.assertEqual(data["code"], "ERR_SLOT_LOCK_CONFLICT")
@@ -680,6 +699,129 @@ class SPMSTestSuite(unittest.TestCase):
         for log in data["data"]:
             self.assertIn("USER_LOGIN", log["action"])
             self.assertEqual(log["status"], "SUCCESS")
+
+
+    def test_47_unauthorized_missing_token_all_protected_routes(self):
+        endpoints = [
+            ("GET", "/api/v1/vessels"),
+            ("POST", "/api/v1/vessels"),
+            ("GET", "/api/v1/port-calls"),
+            ("POST", "/api/v1/port-calls"),
+            ("GET", "/api/v1/yard/containers"),
+            ("POST", "/api/v1/yard/containers"),
+            ("POST", "/api/v1/yard/atomic-move"),
+            ("POST", "/api/v1/yard/reset"),
+            ("POST", "/api/v1/tests/run-all"),
+            ("GET", "/api/system/db-info"),
+            ("GET", "/api/v1/audit-logs"),
+        ]
+        for method, path in endpoints:
+            res = getattr(self.client, method.lower())(path)
+            self.assertEqual(res.status_code, 401, f"Expected 401 on {method} {path}, got {res.status_code}")
+
+    def test_48_unauthorized_invalid_signature_token(self):
+        bad_headers = {"Authorization": "Bearer invalid.jwt.signature"}
+        for method, path in [("GET", "/api/v1/vessels"), ("POST", "/api/v1/yard/reset")]:
+            res = getattr(self.client, method.lower())(path, headers=bad_headers)
+            self.assertEqual(res.status_code, 401)
+            self.assertEqual(res.get_json()["error"], "ERR_AUTH_TOKEN_INVALID")
+
+    def test_49_unauthorized_expired_token(self):
+        expired_token = create_access_token("USR-001", "admin", ["ROLE_ADMIN"], ["system:admin"], ttl=-10)
+        exp_headers = {"Authorization": f"Bearer {expired_token}"}
+        res = self.client.get("/api/v1/vessels", headers=exp_headers)
+        self.assertEqual(res.status_code, 401)
+        self.assertEqual(res.get_json()["error"], "ERR_AUTH_TOKEN_EXPIRED")
+
+    def test_50_rbac_vessel_write_forbidden_for_non_dispatcher(self):
+        vessel_payload = {"imo": "9112233", "name": "RBAC TEST VESSEL", "loa": 200, "beam": 30, "max_draft": 10}
+        for user in ["operator1", "approver1", "customer1", "security1", "accountant1"]:
+            res = self.client.post("/api/v1/vessels", json=vessel_payload, headers=self._auth_headers(user))
+            self.assertEqual(res.status_code, 403, f"Expected 403 for {user} on POST /vessels")
+
+    def test_51_rbac_yard_write_forbidden_for_non_operator(self):
+        cont_payload = {"container_no": "RBAC1234567", "iso_type": "22G1", "weight_kg": 15000}
+        for user in ["approver1", "customer1", "security1", "accountant1"]:
+            res = self.client.post("/api/v1/yard/containers", json=cont_payload, headers=self._auth_headers(user))
+            self.assertEqual(res.status_code, 403, f"Expected 403 for {user} on POST /yard/containers")
+
+    def test_52_rbac_approver_routes_and_audit_logs(self):
+        for user in ["dispatcher1", "operator1", "customer1"]:
+            res1 = self.client.post("/api/vessel-berth/berth-plans/approve", json={"version_id": "V.14", "action": "APPROVE"}, headers=self._auth_headers(user))
+            self.assertEqual(res1.status_code, 403, f"Expected 403 for {user} on approve")
+            res2 = self.client.post("/api/vessel-berth/berth-plans/publish", json={"version_id": "V.14"}, headers=self._auth_headers(user))
+            self.assertEqual(res2.status_code, 403, f"Expected 403 for {user} on publish")
+            res3 = self.client.get("/api/v1/audit-logs", headers=self._auth_headers(user))
+            self.assertEqual(res3.status_code, 403, f"Expected 403 for {user} on audit-logs")
+
+        ok_audit = self.client.get("/api/v1/audit-logs", headers=self._auth_headers("approver1"))
+        self.assertEqual(ok_audit.status_code, 200)
+
+    def test_53_rbac_admin_only_reset_test_dbinfo_and_user_profile(self):
+        for user in ["dispatcher1", "operator1", "approver1", "customer1"]:
+            self.assertEqual(self.client.post("/api/v1/yard/reset", headers=self._auth_headers(user)).status_code, 403)
+            self.assertEqual(self.client.post("/api/v1/tests/run-all", headers=self._auth_headers(user)).status_code, 403)
+            self.assertEqual(self.client.get("/api/system/db-info", headers=self._auth_headers(user)).status_code, 403)
+            self.assertEqual(
+                self.client.post("/api/vessel-berth/crane-operations/alert-action", json={"action_type": "RESET"}, headers=self._auth_headers(user)).status_code,
+                403
+            )
+            # Non-admin cannot view another user's profile
+            self.assertEqual(self.client.get("/api/v1/auth/users/USR-001", headers=self._auth_headers(user)).status_code, 403)
+
+    def test_54_token_derived_actor_ignores_spoofed_payload(self):
+        # Yard container creation records JWT actor (operator1)
+        cont_res = self.client.post(
+            "/api/v1/yard/containers",
+            json={"container_no": "ACTORTEST01", "iso_type": "22G1", "weight_kg": 12000},
+            headers=self._auth_headers("operator1")
+        )
+        self.assertEqual(cont_res.status_code, 201)
+        self.assertEqual(cont_res.get_json()["performed_by"], "operator1")
+
+        # Vessel milestone ignores spoofed confirmed_by
+        pc_res = self.client.get("/api/v1/port-calls", headers=self._auth_headers("dispatcher1"))
+        calls = pc_res.get_json()
+        if calls:
+            cid = calls[0]["call_id"]
+            m_res = self.client.put(
+                f"/api/vessel-berth/port-calls/{cid}/milestones/ATA",
+                json={"actual_time": "2026-12-04 10:00", "confirmed_by": "SPOOFED_ADMIN"},
+                headers=self._auth_headers("dispatcher1")
+            )
+            self.assertIn(m_res.status_code, (200, 404))
+            aud_res = self.client.get("/api/v1/audit-logs", headers=self._auth_headers("approver1"))
+            logs = aud_res.get_json()
+            if logs:
+                self.assertNotEqual(logs[0].get("performed_by"), "SPOOFED_ADMIN")
+
+    def test_55_sod_prevent_self_approval(self):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT version_id FROM tbl_berth_plan_versions LIMIT 1")
+        row = cur.fetchone()
+        if row:
+            vid = row["version_id"]
+            cur.execute("UPDATE tbl_berth_plan_versions SET created_by = 'approver1' WHERE version_id = ?", (vid,))
+            conn.commit()
+            conn.close()
+            res = self.client.post(
+                "/api/vessel-berth/berth-plans/approve",
+                json={"version_id": vid, "action": "APPROVE"},
+                headers=self._auth_headers("approver1")
+            )
+            self.assertEqual(res.status_code, 403)
+        else:
+            conn.close()
+
+    def test_56_admin_allowed_reset_dbinfo_and_alert_reset(self):
+        admin_h = self._auth_headers("admin")
+        self.assertEqual(self.client.get("/api/system/db-info", headers=admin_h).status_code, 200)
+        self.assertEqual(self.client.post("/api/v1/yard/reset", headers=admin_h).status_code, 200)
+        self.assertEqual(
+            self.client.post("/api/vessel-berth/crane-operations/alert-action", json={"action_type": "RESET"}, headers=admin_h).status_code,
+            200
+        )
 
 if __name__ == "__main__":
     unittest.main()

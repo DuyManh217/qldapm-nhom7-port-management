@@ -19,6 +19,7 @@ if backend_dir not in sys.path:
 from vessel_berth_backend import vessel_berth_bp
 from yard_container_backend import yard_container_bp
 from auth_backend import auth_bp
+from auth_utils import jwt_required, role_required
 from swagger_docs import swagger_bp
 import db
 
@@ -74,6 +75,8 @@ def yard_page():
 # Giá trị trả về: JSON {status, engine, database_info}
 # ------------------------------------------------------------------------------
 @app.route("/api/system/db-info", methods=["GET"])
+@jwt_required()
+@role_required("ROLE_ADMIN")
 def db_info_endpoint():
     return jsonify({
         "status": "ONLINE",
@@ -89,6 +92,8 @@ def db_info_endpoint():
 # ------------------------------------------------------------------------------
 # REAL DYNAMIC AUTOMATED TESTS ENDPOINT
 @app.route("/api/v1/tests/run-all", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_ADMIN")
 def run_tests():
     tests_dir = os.path.abspath(os.path.join(backend_dir, "..", "tests"))
     loader = unittest.TestLoader()

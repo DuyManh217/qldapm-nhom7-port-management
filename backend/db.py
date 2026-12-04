@@ -696,6 +696,7 @@ def init_db():
     cur.execute("SELECT COUNT(*) FROM spms_users;")
     if cur.fetchone()[0] == 0:
         seed_auth_data(conn)
+    ensure_approver_role_and_user(conn)
 
     conn.close()
 
@@ -951,6 +952,39 @@ def seed_auth_data(conn):
         cur.execute("INSERT INTO spms_user_roles (user_id, role_id) VALUES (?,?)", (uid, role))
 
     conn.commit()
+
+
+def ensure_approver_role_and_user(conn):
+    """Đảm bảo tồn tại vai trò ROLE_APPROVER và tài khoản approver1 phục vụ phê duyệt/RBAC."""
+    from auth_utils import hash_password
+    cur = conn.cursor()
+
+    cur.execute("SELECT 1 FROM spms_roles WHERE role_id = ?;", ("ROLE_APPROVER",))
+    if not cur.fetchone():
+        cur.execute(
+            "INSERT INTO spms_roles (role_id, role_name, description) VALUES (?,?,?)",
+            ("ROLE_APPROVER", "Người phê duyệt Kế hoạch bến", "Thẩm định, phê duyệt/từ chối và công bố kế hoạch cầu bến, xem audit logs"),
+        )
+
+    for perm in ("vessel:read", "berth:optimize", "audit:read"):
+        cur.execute("SELECT 1 FROM spms_role_permissions WHERE role_id = ? AND permission_id = ?;", ("ROLE_APPROVER", perm))
+        if not cur.fetchone():
+            cur.execute("INSERT INTO spms_role_permissions (role_id, permission_id) VALUES (?,?)", ("ROLE_APPROVER", perm))
+
+    cur.execute("SELECT 1 FROM spms_users WHERE user_id = ?;", ("USR-007",))
+    if not cur.fetchone():
+        h, salt = hash_password("Approve@123")
+        cur.execute("""
+        INSERT INTO spms_users (user_id, username, password_hash, salt, full_name, email, phone_number, terminal_code, department)
+        VALUES (?,?,?,?,?,?,?,?,?)
+        """, ("USR-007", "approver1", h, salt, "Nguyễn Phê Duyệt", "approver.catlai@saigonnewport.com.vn", "0907890123", "CTL", "Ban Điều hành Cảng"))
+
+    cur.execute("SELECT 1 FROM spms_user_roles WHERE user_id = ? AND role_id = ?;", ("USR-007", "ROLE_APPROVER"))
+    if not cur.fetchone():
+        cur.execute("INSERT INTO spms_user_roles (user_id, role_id) VALUES (?,?)", ("USR-007", "ROLE_APPROVER"))
+
+    conn.commit()
+
 
 # Initialize database on module import
 init_db()

@@ -9,6 +9,7 @@ from flask import Blueprint, request, jsonify, render_template
 from datetime import datetime
 import time
 from db import get_db, init_db, seed_data
+from auth_utils import jwt_required, role_required, get_actor_username
 
 yard_container_bp = Blueprint('yard_container', __name__)
 
@@ -125,6 +126,7 @@ def evaluate_stacking_rules(container_data, target_slot_id):
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/blocks", methods=["GET"])
 @yard_container_bp.route("/api/yard/blocks", methods=["GET"])
+@jwt_required()
 def get_yard_blocks():
     conn = get_db()
     cur = conn.cursor()
@@ -152,6 +154,7 @@ def get_yard_blocks():
 #                   kèm trạng thái chiếm giữ và thông tin khóa phân tán thời gian thực.
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/slots", methods=["GET"])
+@jwt_required()
 def get_yard_slots():
     block = request.args.get("block", "A")
     conn = get_db()
@@ -173,6 +176,7 @@ def get_yard_slots():
 # Mục đích sử dụng: Lấy danh sách toàn bộ container đang lưu bãi kèm thông số trọng lượng, hàng lạnh, nguy hiểm và vị trí slot_id.
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/containers", methods=["GET"])
+@jwt_required()
 def get_containers():
     conn = get_db()
     cur = conn.cursor()
@@ -191,6 +195,8 @@ def get_containers():
 # Mục đích sử dụng: Thêm mới một container vào hệ thống bãi (có kiểm tra quy chuẩn xếp dỡ nếu gán vị trí ô bãi ban đầu).
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/containers", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_OPERATOR", "ROLE_DISPATCHER", "ROLE_ADMIN")
 def create_container():
     data = request.get_json(silent=True) or {}
     container_no = str(data.get("container_no", "")).strip().upper()
@@ -263,6 +269,7 @@ def create_container():
     return jsonify({
         "code": "SUCCESS",
         "message": f"Thêm mới container {container_no} thành công" + (f" tại vị trí {target_slot_id}!" if target_slot_id else " (chưa xếp bãi)!"),
+        "performed_by": get_actor_username(),
         "data": new_cont
     }), 201
 
@@ -271,6 +278,8 @@ def create_container():
 # Mục đích sử dụng: Cập nhật thông số kỹ thuật của container (kích cỡ ISO, trọng lượng, nhiệt độ cài đặt reefer, phân loại nguy hiểm).
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/containers/<container_no>", methods=["PUT"])
+@jwt_required()
+@role_required("ROLE_OPERATOR", "ROLE_DISPATCHER", "ROLE_ADMIN")
 def update_container(container_no):
     container_no = container_no.strip().upper()
     conn = get_db()
@@ -326,6 +335,8 @@ def update_container(container_no):
 # Mục đích sử dụng: Xóa container khỏi hệ thống và giải phóng ô bãi (có kiểm tra an toàn không xóa container bị đè phía trên).
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/containers/<container_no>", methods=["DELETE"])
+@jwt_required()
+@role_required("ROLE_OPERATOR", "ROLE_DISPATCHER", "ROLE_ADMIN")
 def delete_container(container_no):
     container_no = container_no.strip().upper()
     conn = get_db()
@@ -365,6 +376,7 @@ def delete_container(container_no):
 # Mục đích sử dụng: Truy vấn danh sách cảnh báo vi phạm quy chuẩn bãi container thời gian thực.
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/alerts", methods=["GET"])
+@jwt_required()
 def get_yard_alerts():
     conn = get_db()
     cur = conn.cursor()
@@ -380,6 +392,7 @@ def get_yard_alerts():
 # Mục đích sử dụng: Thống kê chỉ số KPI bãi container (tổng số slot, số ô occupied, tỷ lệ lấp đầy %, số cảnh báo, trạng thái lock).
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/kpi", methods=["GET"])
+@jwt_required()
 def get_yard_kpi():
     conn = get_db()
     cur = conn.cursor()
@@ -426,6 +439,8 @@ def get_yard_kpi():
 @yard_container_bp.route("/api/v1/yard/containers/shift", methods=["POST"])
 @yard_container_bp.route("/api/v1/yard/shifting/execute", methods=["POST"])
 @yard_container_bp.route("/api/yard/atomic-move", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_OPERATOR", "ROLE_DISPATCHER", "ROLE_ADMIN")
 def atomic_yard_movement():
     data = request.get_json(silent=True) or {}
     container_no = data.get("container_no")
@@ -498,6 +513,8 @@ def atomic_yard_movement():
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/containers/<container_no>/assign-slot", methods=["POST"])
 @yard_container_bp.route("/api/yard/containers/<container_no>/assign-slot", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_OPERATOR", "ROLE_DISPATCHER", "ROLE_ADMIN")
 def assign_container_slot(container_no):
     data = request.get_json(silent=True) or {}
     target_slot_id = data.get("slot_id") or data.get("target_slot_id") or data.get("target_slot")
@@ -553,6 +570,8 @@ def assign_container_slot(container_no):
 #                   giữa 2 cẩu RTG cùng nhắm vào một ô bãi, chứng minh cơ chế Khóa phân tán trả về HTTP 409 Conflict.
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/simulate-race-condition", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_ADMIN")
 def simulate_race_condition():
     data = request.get_json(silent=True) or {}
     target_slot = data.get("target_slot", "A-01-03-1")
@@ -577,6 +596,8 @@ def simulate_race_condition():
 # Mục đích sử dụng: Khôi phục toàn bộ trạng thái dữ liệu mẫu chuẩn của bãi container và giải phóng toàn bộ khóa phân tán.
 # ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/reset", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_ADMIN")
 def reset_yard():
     conn = get_db()
     cur = conn.cursor()

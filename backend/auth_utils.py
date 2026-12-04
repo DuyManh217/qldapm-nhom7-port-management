@@ -33,7 +33,9 @@ ROLE_ALIASES = {
     "ROLE_SECURITY": ["GATE_OPERATOR", "ROLE_SECURITY"],
     "GATE_OPERATOR": ["ROLE_SECURITY", "GATE_OPERATOR"],
     "ROLE_ACCOUNTANT": ["ROLE_ACCOUNTANT"],
-    "ROLE_CUSTOMER": ["ROLE_CUSTOMER"]
+    "ROLE_CUSTOMER": ["ROLE_CUSTOMER"],
+    "ROLE_APPROVER": ["PLAN_APPROVER", "ROLE_APPROVER"],
+    "PLAN_APPROVER": ["ROLE_APPROVER", "PLAN_APPROVER"]
 }
 
 
@@ -303,3 +305,14 @@ def permission_required(permission: str):
 # Các bí danh (Aliases) chuẩn hóa theo đúng tên hàm trong Tài liệu Doc 79 (Mục 3.2)
 token_required = jwt_required
 roles_required = role_required
+
+
+def get_actor_identity() -> dict:
+    """Trả về thông tin định danh người dùng từ JWT token đã giải mã trong flask.g."""
+    return getattr(g, "current_user", None) or {}
+
+
+def get_actor_username(default: str = "system") -> str:
+    """Trả về username của người thao tác lấy trực tiếp từ JWT token."""
+    identity = get_actor_identity()
+    return identity.get("username") or identity.get("sub") or default
