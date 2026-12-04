@@ -435,7 +435,16 @@ def create_user():
 @auth_bp.route("/api/v1/auth/users/<user_id>", methods=["GET"])
 @jwt_required()
 def get_user_by_id(user_id):
-    """Lấy chi tiết một tài khoản người dùng theo user_id."""
+    """Lấy chi tiết một tài khoản người dùng theo user_id (chỉ Admin hoặc chính chủ)."""
+    current_user = getattr(g, "current_user", None) or {}
+    user_roles = current_user.get("roles", [])
+    if "PORT_ADMIN" not in user_roles and "ROLE_ADMIN" not in user_roles and current_user.get("user_id") != user_id:
+        return jsonify({
+            "status": "ERROR",
+            "code": "FORBIDDEN",
+            "error": "ERR_AUTH_FORBIDDEN",
+            "message": "Không có quyền xem thông tin tài khoản người dùng khác"
+        }), 403
     conn = db.get_db()
     cur = conn.cursor()
     cur.execute("""

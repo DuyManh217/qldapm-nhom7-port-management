@@ -8,19 +8,326 @@
 import sqlite3
 import os
 import json
+import re
 from datetime import datetime
+
+# ==============================================================================
+# POSTGRESQL & SQLITE MULTI-ENGINE DATABASE CONNECTOR
+# Thiết kế kỹ thuật: Đào Duy Mạnh - Technical Lead / Solution Architect
+# Hỗ trợ kết nối máy chủ PostgreSQL 17 (Database: spms_db @ 127.0.0.1:5432)
+# Tự động chuyển đổi mượt mà sang SQLite nếu máy chủ PostgreSQL chưa khả dụng.
+# ==============================================================================
+try:
+    import psycopg2
+    from psycopg2.extras import DictCursor
+    HAS_PSYCOPG2 = True
+except ImportError:
+    HAS_PSYCOPG2 = False
+
+# Load .env if present
+try:
+    from dotenv import load_dotenv
+    _env_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    if os.path.exists(_env_file):
+        load_dotenv(_env_file)
+except Exception:
+    pass
+
+PG_HOST = os.environ.get("SPMS_PG_HOST", "127.0.0.1")
+PG_PORT = int(os.environ.get("SPMS_PG_PORT", "5432"))
+PG_USER = os.environ.get("SPMS_PG_USER", "postgres")
+PG_PASSWORD = os.environ.get("SPMS_PG_PASSWORD", "123456")
+PG_DBNAME = os.environ.get("SPMS_PG_DBNAME", "spms_db")
+SPMS_FORCE_SQLITE = os.environ.get("SPMS_FORCE_SQLITE", "0") == "1"
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spms.db")
 
+class PostgresCursorWrapper:
+    """
+    Lớp bao bọc (Wrapper) cho con trỏ truy vấn PostgreSQL (psycopg2 cursor).
+    Cung cấp giao diện tương thích hoàn toàn với con trỏ của SQLite3 (sqlite3.Cursor).
+    """
+
+    # --------------------------------------------------------------------------
+    # Function: __init__
+    # Mục đích sử dụng: Khởi tạo con trỏ wrapper với raw_cursor của psycopg2 và tham chiếu connection.
+    # Tham số đầu vào: raw_cursor (psycopg2.extensions.cursor), conn_wrapper (PostgresConnectionWrapper)
+    # Giá trị trả về: Đối tượng PostgresCursorWrapper
+    # --------------------------------------------------------------------------
+    def __init__(self, raw_cursor, conn_wrapper=None):
+        self._cur = raw_cursor
+        self._conn_wrapper = conn_wrapper
+
+    # --------------------------------------------------------------------------
+    # Function: _convert_sql
+    # Mục đích sử dụng: Chuyển đổi cú pháp truy vấn SQLite sang chuẩn PostgreSQL:
+    #                   - Thay thế placeholder '?' thành '%s' (bỏ qua ký tự trong chuỗi literal).
+    #                   - Chuyển INTEGER PRIMARY KEY AUTOINCREMENT thành SERIAL PRIMARY KEY.
+    #                   - Chuyển ADD COLUMN thành ADD COLUMN IF NOT EXISTS.
+    #                   - Chuyển INSERT OR REPLACE / INSERT OR IGNORE sang INSERT INTO ... ON CONFLICT DO NOTHING.
+    #                   - Chuyển hàm GROUP_CONCAT() sang STRING_AGG() tương thích PostgreSQL.
+    # Tham số đầu vào: sql (str - câu lệnh SQL gốc)
+    # Giá trị trả về: sql_converted (str - câu lệnh SQL đã chuyển đổi tương thích PostgreSQL)
+    # --------------------------------------------------------------------------
+    def _convert_sql(self, sql):
+        parts = re.split(r"('[^']*')", sql)
+        for i in range(0, len(parts), 2):
+            parts[i] = parts[i].replace("?", "%s")
+        sql_converted = "".join(parts)
+
+        if "AUTOINCREMENT" in sql_converted.upper():
+            sql_converted = re.sub(r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT", "SERIAL PRIMARY KEY", sql_converted, flags=re.IGNORECASE)
+
+        if "ALTER TABLE" in sql_converted.upper() and "ADD COLUMN" in sql_converted.upper():
+            sql_converted = re.sub(r"ADD\s+COLUMN\s+(?!IF\s+NOT\s+EXISTS)", "ADD COLUMN IF NOT EXISTS ", sql_converted, flags=re.IGNORECASE)
+
+        if "INSERT OR REPLACE INTO" in sql_converted.upper():
+            sql_converted = re.sub(r"INSERT\s+OR\s+REPLACE\s+INTO\s+(\w+)", r"INSERT INTO \1", sql_converted, flags=re.IGNORECASE)
+            if "ON CONFLICT" not in sql_converted.upper():
+                sql_converted += " ON CONFLICT DO NOTHING"
+
+        if "INSERT OR IGNORE INTO" in sql_converted.upper():
+            sql_converted = re.sub(r"INSERT\s+OR\s+IGNORE\s+INTO\s+(\w+)", r"INSERT INTO \1", sql_converted, flags=re.IGNORECASE)
+            if "ON CONFLICT" not in sql_converted.upper():
+                sql_converted += " ON CONFLICT DO NOTHING"
+
+        if "GROUP_CONCAT" in sql_converted.upper():
+            sql_converted = re.sub(
+                r"GROUP_CONCAT\s*\(\s*([^,]+?)\s*,\s*([^)]+?)\s*\)",
+                r"STRING_AGG(\1::text, \2)",
+                sql_converted,
+                flags=re.IGNORECASE
+            )
+            sql_converted = re.sub(
+                r"GROUP_CONCAT\s*\(\s*([^)]+?)\s*\)",
+                r"STRING_AGG(\1::text, ',')",
+                sql_converted,
+                flags=re.IGNORECASE
+            )
+
+        return sql_converted
+
+    # --------------------------------------------------------------------------
+    # Function: execute
+    # Mục đích sử dụng: Thực thi một câu lệnh SQL với tham số an toàn (Parameter Binding chống SQL Injection).
+    # Tham số đầu vào: sql (str), params (tuple/list/dict hoặc None)
+    # Giá trị trả về: self (đối tượng PostgresCursorWrapper)
+    # --------------------------------------------------------------------------
+    def execute(self, sql, params=None):
+        if sql.strip().upper().startswith("PRAGMA"):
+            return self
+
+        sql_converted = self._convert_sql(sql)
+        if params is not None:
+            self._cur.execute(sql_converted, params)
+        else:
+            self._cur.execute(sql_converted)
+        return self
+
+    # --------------------------------------------------------------------------
+    # Function: executemany
+    # Mục đích sử dụng: Thực thi câu lệnh SQL lặp lại với danh sách các bộ tham số (Batch Insert / Bulk Update).
+    # Tham số đầu vào: sql (str), param_seq (iterable sequence of parameters)
+    # Giá trị trả về: self (đối tượng PostgresCursorWrapper)
+    # --------------------------------------------------------------------------
+    def executemany(self, sql, param_seq):
+        sql_converted = self._convert_sql(sql)
+        self._cur.executemany(sql_converted, param_seq)
+        return self
+
+    # --------------------------------------------------------------------------
+    # Function: fetchone
+    # Mục đích sử dụng: Trích xuất bản ghi kết quả đầu tiên từ tập kết quả truy vấn.
+    # Tham số đầu vào: Không
+    # Giá trị trả về: DictRow / Row đơn lẻ hoặc None nếu không có dữ liệu
+    # --------------------------------------------------------------------------
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    # --------------------------------------------------------------------------
+    # Function: fetchall
+    # Mục đích sử dụng: Trích xuất toàn bộ các bản ghi kết quả từ tập kết quả truy vấn.
+    # Tham số đầu vào: Không
+    # Giá trị trả về: List[DictRow] danh sách tất cả các dòng kết quả
+    # --------------------------------------------------------------------------
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    # --------------------------------------------------------------------------
+    # Function: fetchmany
+    # Mục đích sử dụng: Trích xuất một số lượng bản ghi chỉ định từ tập kết quả.
+    # Tham số đầu vào: size (int - số lượng dòng cần lấy, mặc định theo cursor arraysize)
+    # Giá trị trả về: List[DictRow] các dòng kết quả
+    # --------------------------------------------------------------------------
+    def fetchmany(self, size=None):
+        return self._cur.fetchmany(size) if size else self._cur.fetchmany()
+
+    # --------------------------------------------------------------------------
+    # Function: rowcount (Property)
+    # Mục đích sử dụng: Trả về số lượng bản ghi bị ảnh hưởng bởi thao tác INSERT/UPDATE/DELETE.
+    # --------------------------------------------------------------------------
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
+    # --------------------------------------------------------------------------
+    # Function: lastrowid (Property)
+    # Mục đích sử dụng: Trả về ID tự sinh của bản ghi vừa chèn (nếu có).
+    # --------------------------------------------------------------------------
+    @property
+    def lastrowid(self):
+        return getattr(self._cur, 'lastrowid', None)
+
+    # --------------------------------------------------------------------------
+    # Function: description (Property)
+    # Mục đích sử dụng: Trả về metadata mô tả danh sách các cột trong kết quả truy vấn.
+    # --------------------------------------------------------------------------
+    @property
+    def description(self):
+        return self._cur.description
+
+    # --------------------------------------------------------------------------
+    # Function: close
+    # Mục đích sử dụng: Đóng con trỏ truy vấn PostgreSQL để giải phóng tài nguyên.
+    # Tham số đầu vào: Không
+    # Giá trị trả về: Không
+    # --------------------------------------------------------------------------
+    def close(self):
+        self._cur.close()
+
+class PostgresConnectionWrapper:
+    """
+    Lớp bao bọc (Wrapper) cho kết nối PostgreSQL (psycopg2 connection).
+    Cung cấp giao diện tương thích hoàn toàn với sqlite3.Connection.
+    """
+
+    # --------------------------------------------------------------------------
+    # Function: __init__
+    # Mục đích sử dụng: Khởi tạo wrapper với raw_conn của psycopg2, cấu hình autocommit để tự động ghi nhận giao dịch.
+    # Tham số đầu vào: raw_conn (psycopg2 connection)
+    # Giá trị trả về: Đối tượng PostgresConnectionWrapper
+    # --------------------------------------------------------------------------
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+        # Sử dụng transaction tường minh thay vì autocommit để hỗ trợ rollback an toàn
+        self._conn.autocommit = False
+        self.row_factory = None
+
+    # --------------------------------------------------------------------------
+    # Function: cursor
+    # Mục đích sử dụng: Khởi tạo con trỏ PostgresCursorWrapper sử dụng DictCursor để truy cập cột qua tên (dict key) hoặc chỉ số.
+    # Tham số đầu vào: Không
+    # Giá trị trả về: PostgresCursorWrapper
+    # --------------------------------------------------------------------------
+    def cursor(self):
+        return PostgresCursorWrapper(self._conn.cursor(cursor_factory=DictCursor), self)
+
+    # --------------------------------------------------------------------------
+    # Function: commit
+    # Mục đích sử dụng: Xác nhận giao dịch hiện hành (nếu autocommit=False).
+    # Tham số đầu vào: Không
+    # Giá trị trả về: Không
+    # --------------------------------------------------------------------------
+    def commit(self):
+        if not self._conn.closed and not self._conn.autocommit:
+            self._conn.commit()
+
+    # --------------------------------------------------------------------------
+    # Function: rollback
+    # Mục đích sử dụng: Hủy bỏ các thao tác trong giao dịch hiện hành khi gặp lỗi ngoại lệ.
+    # Tham số đầu vào: Không
+    # Giá trị trả về: Không
+    # --------------------------------------------------------------------------
+    def rollback(self):
+        if not self._conn.closed:
+            self._conn.rollback()
+
+    # --------------------------------------------------------------------------
+    # Function: close
+    # Mục đích sử dụng: Đóng kết nối vật lý tới máy chủ cơ sở dữ liệu PostgreSQL.
+    # Tham số đầu vào: Không
+    # Giá trị trả về: Không
+    # --------------------------------------------------------------------------
+    def close(self):
+        if not self._conn.closed:
+            self._conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type is not None:
+            self.rollback()
+        else:
+            self.commit()
+        return False
+
+    # --------------------------------------------------------------------------
+    # Function: execute
+    # Mục đích sử dụng: Tiện ích thực thi trực tiếp câu lệnh SQL từ connection tương tự cú pháp sqlite3.Connection.execute().
+    # Tham số đầu vào: sql (str), params (tuple/list hoặc None)
+    # Giá trị trả về: PostgresCursorWrapper đã thực thi câu lệnh
+    # --------------------------------------------------------------------------
+    def execute(self, sql, params=None):
+        cur = self.cursor()
+        cur.execute(sql, params)
+        return cur
+
 # ------------------------------------------------------------------------------
 # Function: get_db
-# Mục đích sử dụng: Khởi tạo kết nối SQLite với Row factory và kích hoạt Foreign Keys PRAGMA.
+# Mục đích sử dụng: Cung cấp kết nối CSDL hiện hành cho toàn bộ các dịch vụ backend:
+#                   - Ưu tiên tự động kết nối máy chủ PostgreSQL 18 (Database: spms_db @ 127.0.0.1:5432).
+#                   - Tự động chuyển đổi mượt mà (Graceful Fallback) sang SQLite3 nội bộ nếu PostgreSQL không khả dụng.
+#                   - Bật chế độ PRAGMA foreign_keys = ON đối với SQLite để bảo toàn tính toàn vẹn quan hệ.
+# Tham số đầu vào: Không
+# Giá trị trả về: Đối tượng kết nối CSDL (PostgresConnectionWrapper hoặc sqlite3.Connection)
 # ------------------------------------------------------------------------------
 def get_db():
+    if not SPMS_FORCE_SQLITE and HAS_PSYCOPG2:
+        try:
+            raw_conn = psycopg2.connect(
+                host=PG_HOST,
+                port=PG_PORT,
+                user=PG_USER,
+                password=PG_PASSWORD,
+                dbname=PG_DBNAME,
+                connect_timeout=3
+            )
+            return PostgresConnectionWrapper(raw_conn)
+        except Exception:
+            pass
+
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
+
+# ------------------------------------------------------------------------------
+# Function: get_db_engine
+# Mục đích sử dụng: Kiểm tra và xác định loại động cơ cơ sở dữ liệu đang hoạt động thời gian thực.
+# Tham số đầu vào: Không
+# Giá trị trả về: Chuỗi định danh động cơ ("POSTGRESQL" hoặc "SQLITE")
+# ------------------------------------------------------------------------------
+def get_db_engine():
+    conn = get_db()
+    if isinstance(conn, PostgresConnectionWrapper):
+        conn.close()
+        return "POSTGRESQL"
+    conn.close()
+    return "SQLITE"
+
+# ------------------------------------------------------------------------------
+# Function: get_db_info
+# Mục đích sử dụng: Trả về chuỗi thông tin chi tiết về phiên bản máy chủ CSDL, host, port và tên database đang kết nối.
+# Tham số đầu vào: Không
+# Giá trị trả về: Chuỗi thông tin CSDL (str)
+# ------------------------------------------------------------------------------
+def get_db_info():
+    engine = get_db_engine()
+    if engine == "POSTGRESQL":
+        return f"PostgreSQL (Database: {PG_DBNAME} @ {PG_HOST}:{PG_PORT})"
+    return f"SQLite Embedded ({DB_PATH})"
+
 
 # ------------------------------------------------------------------------------
 # Function: init_db
@@ -180,7 +487,7 @@ def init_db():
     ]:
         try:
             cur.execute(f"ALTER TABLE tbl_vessels ADD COLUMN {col} {ctype};")
-        except sqlite3.OperationalError:
+        except (sqlite3.OperationalError, Exception):
             pass
 
     for col, ctype in [
@@ -191,7 +498,7 @@ def init_db():
     ]:
         try:
             cur.execute(f"ALTER TABLE tbl_port_calls ADD COLUMN {col} {ctype};")
-        except sqlite3.OperationalError:
+        except (sqlite3.OperationalError, Exception):
             pass
 
     # 4. Bảng Ô bãi (tbl_yard_slots)
@@ -389,6 +696,7 @@ def init_db():
     cur.execute("SELECT COUNT(*) FROM spms_users;")
     if cur.fetchone()[0] == 0:
         seed_auth_data(conn)
+    ensure_approver_role_and_user(conn)
 
     conn.close()
 
@@ -454,11 +762,29 @@ def seed_data(conn):
 
     # Seed milestones (WF-VB-02 & WF-VB-05)
     milestones = [
+        # MSC GEMMA (PC-2609-014)
         ("PC-2609-014", "ETA", "Thời gian đến phao số 0", "2026-10-18 12:00", "2026-10-18 12:30", "2026-10-18 13:15", 89.0, "2026-10-18 13:15", "AI_ENGINE", None, "CONFIRMED"),
         ("PC-2609-014", "ETD", "Thời gian rời bến", "2026-10-19 18:00", "2026-10-19 15:00", "2026-10-19 19:30", 85.0, "2026-10-19 19:30", "ACT_BP", None, "CONFIRMED"),
         ("PC-2609-014", "POB", "Hoa tiêu lên tàu (Pilot on Board)", None, None, None, None, "2026-10-18 19:00", "ACT_BP", "2026-10-18 19:05", "CONFIRMED"),
         ("PC-2609-014", "FIRST_LINE", "Dây buộc đầu tiên cập bến", None, None, None, None, "2026-10-18 20:10", "ACT_BP", "2026-10-18 20:12", "CONFIRMED"),
         ("PC-2609-014", "ALL_FAST", "Cố định toàn bộ dây (All Fast)", None, None, None, None, "2026-10-18 20:30", "ACT_BP", None, "PENDING"),
+        # HAI AN BELL (CALL-2026-001)
+        ("CALL-2026-001", "ETA", "Thời gian đến phao số 0", "2026-11-07 06:00", "2026-11-07 06:15", "2026-11-07 06:05", 92.0, "2026-11-07 06:05", "AI_ENGINE", "2026-11-07 06:05", "CONFIRMED"),
+        ("CALL-2026-001", "ETD", "Thời gian rời bến", "2026-11-07 18:00", "2026-11-07 18:30", "2026-11-07 18:15", 88.0, "2026-11-07 18:15", "ACT_BP", None, "CONFIRMED"),
+        ("CALL-2026-001", "POB", "Hoa tiêu lên tàu (Pilot on Board)", None, None, None, None, "2026-11-07 06:30", "ACT_BP", "2026-11-07 06:30", "CONFIRMED"),
+        ("CALL-2026-001", "ALL_FAST", "Cố định toàn bộ dây (All Fast)", None, None, None, None, "2026-11-07 07:15", "ACT_BP", "2026-11-07 07:15", "CONFIRMED"),
+        # CMA CGM ANTOINE (PC-2609-015)
+        ("PC-2609-015", "ETA", "Thời gian đến phao số 0", "2026-10-18 13:30", "2026-10-18 14:00", "2026-10-18 13:50", 91.0, "2026-10-18 14:00", "TOS_N4", "2026-10-18 14:00", "CONFIRMED"),
+        ("PC-2609-015", "ETD", "Thời gian rời bến", "2026-10-19 12:00", "2026-10-19 13:00", "2026-10-19 14:30", 86.0, "2026-10-19 14:30", "ACT_BP", None, "CONFIRMED"),
+        ("PC-2609-015", "POB", "Hoa tiêu lên tàu (Pilot on Board)", None, None, None, None, "2026-10-18 14:15", "ACT_BP", "2026-10-18 14:20", "CONFIRMED"),
+        ("PC-2609-015", "ALL_FAST", "Cố định toàn bộ dây (All Fast)", None, None, None, None, "2026-10-18 15:10", "ACT_BP", "2026-10-18 15:10", "CONFIRMED"),
+        # MAERSK HANOI (PC-2609-012)
+        ("PC-2609-012", "ETA", "Thời gian đến phao số 0", "2026-10-18 10:00", "2026-10-18 10:30", "2026-10-18 10:20", 94.0, "2026-10-18 10:20", "AI_ENGINE", "2026-10-18 10:20", "CONFIRMED"),
+        ("PC-2609-012", "ETD", "Thời gian rời bến", "2026-10-19 19:00", "2026-10-19 19:45", "2026-10-19 19:30", 90.0, "2026-10-19 19:30", "ACT_BP", None, "CONFIRMED"),
+        ("PC-2609-012", "ALL_FAST", "Cố định toàn bộ dây (All Fast)", None, None, None, None, "2026-10-18 11:15", "ACT_BP", "2026-10-18 11:20", "CONFIRMED"),
+        # TAN CANG GLORY (CALL-2026-002)
+        ("CALL-2026-002", "ETA", "Thời gian đến phao số 0", "2026-11-07 08:00", "2026-11-07 08:30", "2026-11-07 08:15", 89.0, "2026-11-07 08:15", "AI_ENGINE", "2026-11-07 08:15", "CONFIRMED"),
+        ("CALL-2026-002", "ETD", "Thời gian rời bến", "2026-11-07 22:00", "2026-11-07 22:30", "2026-11-07 22:15", 87.0, "2026-11-07 22:15", "ACT_BP", None, "CONFIRMED"),
     ]
     cur.executemany("""
     INSERT INTO tbl_port_call_milestones (call_id, milestone_code, milestone_name, carrier_time, tos_time, ai_time, ai_confidence, confirmed_time, confirmed_by, actual_time, status)
@@ -494,7 +820,7 @@ def seed_data(conn):
         ("PC-2609-012", "QC-05", "Bay 14", 540, 480, "WORKING", 28.5),
         ("PC-2609-012", "QC-06", "Bay 22", 540, 470, "WORKING", 28.5),
         ("PC-2609-015", "QC-02", "Bay 08", 320, 90, "PAUSED", 0.0),
-        ("PC-2609-015", "QC-03", "Bay 18", 320, 120, "WORKING", 24.5),
+        ("PC-2609-015", "QC-03", "Bay 18", 320, 120, "PAUSED", 0.0),
         ("PC-2609-011", "QC-01", "Bay 12", 700, 700, "STANDBY", 0.0),
     ]
     cur.executemany("""
@@ -529,12 +855,6 @@ def seed_data(conn):
     # Update occupied slots
     for c in containers:
         cur.execute("UPDATE tbl_yard_slots SET status = 'OCCUPIED', container_no = ? WHERE slot_id = ?", (c[0], c[7]))
-
-    # Seed alert
-    cur.execute("""
-    INSERT INTO tbl_yard_alerts (alert_id, severity, code, container_no, slot_id, message, timestamp)
-    VALUES ('ALT-001', 'WARNING', 'WARN_REEFER_POWER_CHECK', 'TCKU9012384', 'A-01-04-1', 'Container lạnh TCKU9012384 kết nối lưới 3 pha 380V. Nhiệt độ: -18.2°C (Bình thường)', ?)
-    """, (datetime.now().strftime("%Y-%m-%d %H:%M:%S"),))
 
     conn.commit()
 
@@ -632,6 +952,39 @@ def seed_auth_data(conn):
         cur.execute("INSERT INTO spms_user_roles (user_id, role_id) VALUES (?,?)", (uid, role))
 
     conn.commit()
+
+
+def ensure_approver_role_and_user(conn):
+    """Đảm bảo tồn tại vai trò ROLE_APPROVER và tài khoản approver1 phục vụ phê duyệt/RBAC."""
+    from auth_utils import hash_password
+    cur = conn.cursor()
+
+    cur.execute("SELECT 1 FROM spms_roles WHERE role_id = ?;", ("ROLE_APPROVER",))
+    if not cur.fetchone():
+        cur.execute(
+            "INSERT INTO spms_roles (role_id, role_name, description) VALUES (?,?,?)",
+            ("ROLE_APPROVER", "Người phê duyệt Kế hoạch bến", "Thẩm định, phê duyệt/từ chối và công bố kế hoạch cầu bến, xem audit logs"),
+        )
+
+    for perm in ("vessel:read", "berth:optimize", "audit:read"):
+        cur.execute("SELECT 1 FROM spms_role_permissions WHERE role_id = ? AND permission_id = ?;", ("ROLE_APPROVER", perm))
+        if not cur.fetchone():
+            cur.execute("INSERT INTO spms_role_permissions (role_id, permission_id) VALUES (?,?)", ("ROLE_APPROVER", perm))
+
+    cur.execute("SELECT 1 FROM spms_users WHERE user_id = ?;", ("USR-007",))
+    if not cur.fetchone():
+        h, salt = hash_password("Approve@123")
+        cur.execute("""
+        INSERT INTO spms_users (user_id, username, password_hash, salt, full_name, email, phone_number, terminal_code, department)
+        VALUES (?,?,?,?,?,?,?,?,?)
+        """, ("USR-007", "approver1", h, salt, "Nguyễn Phê Duyệt", "approver.catlai@saigonnewport.com.vn", "0907890123", "CTL", "Ban Điều hành Cảng"))
+
+    cur.execute("SELECT 1 FROM spms_user_roles WHERE user_id = ? AND role_id = ?;", ("USR-007", "ROLE_APPROVER"))
+    if not cur.fetchone():
+        cur.execute("INSERT INTO spms_user_roles (user_id, role_id) VALUES (?,?)", ("USR-007", "ROLE_APPROVER"))
+
+    conn.commit()
+
 
 # Initialize database on module import
 init_db()

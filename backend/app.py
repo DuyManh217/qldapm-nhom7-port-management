@@ -19,6 +19,7 @@ if backend_dir not in sys.path:
 from vessel_berth_backend import vessel_berth_bp
 from yard_container_backend import yard_container_bp
 from auth_backend import auth_bp
+from auth_utils import jwt_required, role_required
 from swagger_docs import swagger_bp
 import db
 
@@ -40,6 +41,8 @@ app.register_blueprint(swagger_bp)
 # ------------------------------------------------------------------------------
 # Function: home
 # Mục đích sử dụng: Phục vụ trang chủ giao diện web tích hợp (Portal) của hệ thống SPMS.
+# Tham số đầu vào: Không
+# Giá trị trả về: Giao diện HTML trang chủ (index.html)
 # ------------------------------------------------------------------------------
 @app.route("/")
 def home():
@@ -48,6 +51,8 @@ def home():
 # ------------------------------------------------------------------------------
 # Function: vessel_page
 # Mục đích sử dụng: Phục vụ giao diện điều hành phân hệ Tàu & Cầu bến (Vessel & Berth).
+# Tham số đầu vào: Không
+# Giá trị trả về: Giao diện HTML phân hệ Tàu & Cầu bến (vessel_berth.html)
 # ------------------------------------------------------------------------------
 @app.route("/vessel")
 def vessel_page():
@@ -56,17 +61,39 @@ def vessel_page():
 # ------------------------------------------------------------------------------
 # Function: yard_page
 # Mục đích sử dụng: Phục vụ giao diện điều hành phân hệ Bãi Container (Yard & Container).
+# Tham số đầu vào: Không
+# Giá trị trả về: Giao diện HTML phân hệ Bãi Container (yard_container.html)
 # ------------------------------------------------------------------------------
 @app.route("/yard")
 def yard_page():
     return render_template("yard_container.html")
 
 # ------------------------------------------------------------------------------
+# Function: db_info_endpoint
+# Mục đích sử dụng: Trả về thông tin cơ sở dữ liệu đang kết nối (PostgreSQL / SQLite).
+# Tham số đầu vào: Không
+# Giá trị trả về: JSON {status, engine, database_info}
+# ------------------------------------------------------------------------------
+@app.route("/api/system/db-info", methods=["GET"])
+@jwt_required()
+@role_required("ROLE_ADMIN")
+def db_info_endpoint():
+    return jsonify({
+        "status": "ONLINE",
+        "engine": db.get_db_engine(),
+        "database_info": db.get_db_info()
+    })
+
+# ------------------------------------------------------------------------------
 # Function: run_tests
-# Mục đích sử dụng: API kích hoạt chạy toàn bộ bộ kiểm thử tự động (46 test cases) thời gian thực và trả về kết quả JSON.
+# Mục đích sử dụng: API kích hoạt chạy toàn bộ bộ kiểm thử tự động (47 test cases) thời gian thực và trả về kết quả JSON.
+# Tham số đầu vào: Không (POST request)
+# Giá trị trả về: JSON danh sách kết quả test (total, passed, results[])
 # ------------------------------------------------------------------------------
 # REAL DYNAMIC AUTOMATED TESTS ENDPOINT
 @app.route("/api/v1/tests/run-all", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_ADMIN")
 def run_tests():
     tests_dir = os.path.abspath(os.path.join(backend_dir, "..", "tests"))
     loader = unittest.TestLoader()
@@ -74,7 +101,12 @@ def run_tests():
     
     results = []
     
-    # Flatten test suite to extract individual test instances
+    # --------------------------------------------------------------------------
+    # Function: extract_tests
+    # Mục đích sử dụng: Đệ quy giải nén cấu trúc cây unittest.TestSuite thành danh sách phẳng các TestCase độc lập.
+    # Tham số đầu vào: suite_or_case (TestSuite hoặc TestCase)
+    # Giá trị trả về: Danh sách các đối tượng TestCase cụ thể
+    # --------------------------------------------------------------------------
     def extract_tests(suite_or_case):
         tests = []
         if isinstance(suite_or_case, unittest.TestSuite):
@@ -150,6 +182,6 @@ if __name__ == "__main__":
     print("  - Module 1 (Vessel & Berth)  : http://localhost:8088/vessel")
     print("  - Module 2 (Yard & Container): http://localhost:8088/yard")
     print("  - Portal Hợp Nhất           : http://localhost:8088/")
-    print("  - Database Backend           : SQLite3 ACID Persistent (backend/spms.db)")
+    print(f"  - Database Backend           : {db.get_db_info()}")
     print("=" * 65)
     app.run(host="0.0.0.0", port=port, debug=False)
