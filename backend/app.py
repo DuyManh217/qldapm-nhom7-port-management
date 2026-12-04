@@ -9,7 +9,7 @@ import os
 import sys
 import unittest
 import time
-from flask import Flask, render_template, jsonify
+from flask import Flask, render_template, jsonify, send_from_directory
 
 # Add backend directory to path
 backend_dir = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +67,13 @@ def vessel_page():
 @app.route("/yard")
 def yard_page():
     return render_template("yard_container.html")
+
+# ------------------------------------------------------------------------
+# Shared frontend authentication client
+# ------------------------------------------------------------------------
+@app.route("/auth-client.js")
+def auth_client_script():
+    return send_from_directory(frontend_dir, "auth-client.js", mimetype="application/javascript")
 
 # ------------------------------------------------------------------------------
 # Function: db_info_endpoint

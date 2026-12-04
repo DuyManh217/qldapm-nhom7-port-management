@@ -11,6 +11,7 @@
 <head>
   <meta charset="UTF-8">
   <title>SPMS - Cổng Điều Hành Trực Quan 2 Phân Hệ</title>
+  <script src="/auth-client.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -73,7 +74,7 @@
       </h3>
       <p class="text-xs text-slate-400 mt-1">Chạy tự động kiểm thử toàn trình 30 kịch bản từ backend Python unittest (Collision, Draft, Lock, Kafka, AI, Database, RBAC, Race Condition, KPIs...)</p>
     </div>
-    <button onclick="runTests()" id="test-btn" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center space-x-2 shadow-lg transition">
+    <button onclick="runTests()" id="test-btn" data-spms-roles="ROLE_ADMIN" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center space-x-2 shadow-lg transition">
       <i class="fa-solid fa-play"></i>
       <span>CHẠY 30 TEST CASES</span>
     </button>
@@ -88,6 +89,7 @@
       try {
         const res = await fetch('/api/v1/tests/run-all', { method: 'POST' });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `Máy chủ trả về HTTP ${res.status}`);
         btn.innerHTML = `<i class="fa-solid fa-check mr-1"></i>Đã chạy xong (${data.passed}/${data.total} PASS)`;
 
         const out = document.getElementById('test-output');

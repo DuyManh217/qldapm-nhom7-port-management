@@ -11,6 +11,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Module 2: Quản lý Bãi & Container 3D (Yard & Container)</title>
+  <script src="/auth-client.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
@@ -99,10 +100,10 @@
             <span>ĐIỀU PHỐI & QUẢN LÝ CONTAINER</span>
           </h3>
           <div class="flex items-center space-x-1.5">
-            <button type="button" onclick="resetYard()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded text-[11px] font-medium transition" title="Khôi phục dữ liệu bãi mẫu ban đầu">
+            <button type="button" onclick="resetYard()" data-spms-roles="ROLE_ADMIN" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded text-[11px] font-medium transition" title="Khôi phục dữ liệu bãi mẫu ban đầu">
               ↺ Reset Bãi
             </button>
-            <button type="button" onclick="openAddContainerModal()" class="px-2 py-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded text-[11px] font-bold shadow flex items-center space-x-1">
+            <button type="button" onclick="openAddContainerModal()" data-spms-roles="ROLE_OPERATOR,ROLE_DISPATCHER" class="px-2 py-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded text-[11px] font-bold shadow flex items-center space-x-1">
               <i class="fa-solid fa-plus text-[10px]"></i>
               <span>Thêm Cont Mới</span>
             </button>
@@ -114,11 +115,11 @@
             <div class="flex items-center justify-between mb-1">
               <label class="block text-slate-400">1. Chọn Container Trên Bãi</label>
               <div class="flex items-center space-x-2">
-                <button type="button" onclick="openEditContainerModal()" class="text-amber-400 hover:text-amber-300 text-[11px] font-bold flex items-center space-x-1" title="Sửa thông số container này">
+                <button type="button" onclick="openEditContainerModal()" data-spms-roles="ROLE_OPERATOR,ROLE_DISPATCHER" class="text-amber-400 hover:text-amber-300 text-[11px] font-bold flex items-center space-x-1" title="Sửa thông số container này">
                   <i class="fa-solid fa-pen-to-square"></i>
                   <span>Sửa</span>
                 </button>
-                <button type="button" onclick="handleDeleteContainer()" class="text-rose-400 hover:text-rose-300 text-[11px] font-bold flex items-center space-x-1" title="Xóa container này khỏi bãi">
+                <button type="button" onclick="handleDeleteContainer()" data-spms-roles="ROLE_OPERATOR,ROLE_DISPATCHER" class="text-rose-400 hover:text-rose-300 text-[11px] font-bold flex items-center space-x-1" title="Xóa container này khỏi bãi">
                   <i class="fa-solid fa-trash-can"></i>
                   <span>Xóa</span>
                 </button>
@@ -146,7 +147,7 @@
           </div>
           <p class="text-[10px] text-slate-500">💡 Mẹo: Bấm trực tiếp lên ô <b>TRỐNG</b> trên lưới bãi để tự động điền Ô Đích!</p>
 
-          <button onclick="executeManualMove()" id="btn-manual-move" class="w-full py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold rounded shadow transition text-xs flex items-center justify-center space-x-1.5">
+          <button onclick="executeManualMove()" id="btn-manual-move" data-spms-roles="ROLE_OPERATOR,ROLE_DISPATCHER" class="w-full py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold rounded shadow transition text-xs flex items-center justify-center space-x-1.5">
             <i class="fa-solid fa-dolly"></i>
             <span>Thực Hiện Di Chuyển (Atomic Move)</span>
           </button>

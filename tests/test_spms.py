@@ -75,6 +75,19 @@ class SPMSTestSuite(unittest.TestCase):
         response = self.client.get("/yard")
         self.assertEqual(response.status_code, 200)
 
+    def test_04_frontend_auth_client_is_served_and_loaded(self):
+        response = self.client.get("/auth-client.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Authorization", response.get_data(as_text=True))
+        self.assertIn("refreshAccessToken", response.get_data(as_text=True))
+        response.close()
+
+        for path in ("/", "/vessel", "/yard"):
+            page = self.client.get(path)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn('/auth-client.js', page.get_data(as_text=True))
+            page.close()
+
     def test_04_get_vessels(self):
         response = self.client.get("/api/v1/vessels", headers=self._auth_headers('dispatcher1'))
         self.assertEqual(response.status_code, 200)
