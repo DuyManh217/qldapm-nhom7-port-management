@@ -9,6 +9,9 @@ import os
 import sys
 import unittest
 
+# Cách ly DB kiểm thử khỏi DB demo ngay từ khi khởi động runner
+os.environ.setdefault("SPMS_ENV", "test")
+
 sys.stdout.reconfigure(encoding='utf-8')
 
 # Add backend directory to path

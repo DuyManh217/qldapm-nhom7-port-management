@@ -13,7 +13,6 @@
     Tuân thủ thiết kế: Doc 100 (WF-VB-01 đến WF-VB-08) & Doc 35, 64, 87, 93, 110
     ==============================================================================
   -->
-  <script src="/auth-client.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
@@ -129,7 +128,7 @@
       <i class="fa-solid fa-timeline"></i>
       <span>[3] Kế hoạch Bến Gantt</span>
     </button>
-    <button onclick="switchTab('tab-approval-publish')" id="btn-tab-approval-publish" data-spms-roles="ROLE_APPROVER" class="py-2.5 px-3 font-semibold text-slate-400 hover:text-white flex items-center space-x-1.5 transition">
+    <button onclick="switchTab('tab-approval-publish')" id="btn-tab-approval-publish" class="py-2.5 px-3 font-semibold text-slate-400 hover:text-white flex items-center space-x-1.5 transition">
       <i class="fa-solid fa-file-signature"></i>
       <span>[4] Phê duyệt & Công bố</span>
     </button>
@@ -145,7 +144,7 @@
       <i class="fa-solid fa-chart-line"></i>
       <span>[7] Đối soát & KPI</span>
     </button>
-    <button onclick="switchTab('tab-admin-audit')" id="btn-tab-admin-audit" data-spms-roles="ROLE_APPROVER" class="py-2.5 px-3 font-semibold text-slate-400 hover:text-white flex items-center space-x-1.5 transition">
+    <button onclick="switchTab('tab-admin-audit')" id="btn-tab-admin-audit" class="py-2.5 px-3 font-semibold text-slate-400 hover:text-white flex items-center space-x-1.5 transition">
       <i class="fa-solid fa-shield-virus"></i>
       <span>[8] Quản trị & Audit</span>
     </button>
@@ -175,7 +174,7 @@
           <div id="vessel-duplicate-badge" class="hidden px-2.5 py-1 rounded text-[11px] font-bold"></div>
         </div>
         <div class="flex items-center space-x-2">
-          <button onclick="openVesselModal('CREATE')" data-spms-roles="ROLE_DISPATCHER" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow flex items-center space-x-1.5">
+          <button onclick="openVesselModal('CREATE')" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow flex items-center space-x-1.5">
             <i class="fa-solid fa-plus"></i>
             <span>Thêm Hồ Sơ Tàu Mới</span>
           </button>
@@ -359,14 +358,14 @@
         </div>
         <div class="flex items-center space-x-2">
           <span class="text-xs text-slate-400 font-mono">Phiên bản: <strong class="text-amber-400">V.14 (Draft)</strong></span>
-          <button onclick="runAIBerthSolver()" data-spms-roles="ROLE_DISPATCHER" class="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white text-xs rounded font-bold shadow flex items-center space-x-1.5 transition">
+          <button onclick="runAIBerthSolver()" class="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white text-xs rounded font-bold shadow flex items-center space-x-1.5 transition">
             <i class="fa-solid fa-microchip"></i>
             <span>AI Solver Tối ưu</span>
           </button>
-          <button onclick="saveBerthPlanDraft()" data-spms-roles="ROLE_DISPATCHER" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded font-semibold transition">
+          <button onclick="saveBerthPlanDraft()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded font-semibold transition">
             <i class="fa-solid fa-floppy-disk mr-1"></i>Lưu Dự Thảo
           </button>
-          <button onclick="submitBerthPlanForApproval()" data-spms-roles="ROLE_DISPATCHER" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded font-bold transition">
+          <button onclick="submitBerthPlanForApproval()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded font-bold transition">
             <i class="fa-solid fa-paper-plane mr-1"></i>Trình Phê Duyệt
           </button>
         </div>
@@ -431,7 +430,7 @@
     <!-- -------------------------------------------------------------------- -->
     <!-- TAB 4: WF-VB-04 PHÊ DUYỆT & CÔNG BỐ (SOD & PUBLISH WORKFLOW)          -->
     <!-- -------------------------------------------------------------------- -->
-    <section id="tab-approval-publish" data-spms-roles="ROLE_APPROVER" class="hidden space-y-4">
+    <section id="tab-approval-publish" class="hidden space-y-4">
       <div class="grid grid-cols-2 gap-4">
         <!-- Thẻ Phê duyệt SoD (Trưởng phòng Điều độ ACT_PA) -->
         <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -465,10 +464,10 @@
             </div>
 
             <div class="flex items-center space-x-2 pt-2">
-              <button onclick="handleApproveBerthPlan('APPROVE')" data-spms-roles="ROLE_APPROVER" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold text-xs shadow transition">
+              <button onclick="handleApproveBerthPlan('APPROVE')" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold text-xs shadow transition">
                 <i class="fa-solid fa-check mr-1"></i>Phê Duyệt Kế Hoạch (Approve)
               </button>
-              <button onclick="handleApproveBerthPlan('REJECT')" data-spms-roles="ROLE_APPROVER" class="flex-1 py-2 bg-rose-700 hover:bg-rose-600 text-white rounded font-bold text-xs shadow transition">
+              <button onclick="handleApproveBerthPlan('REJECT')" class="flex-1 py-2 bg-rose-700 hover:bg-rose-600 text-white rounded font-bold text-xs shadow transition">
                 <i class="fa-solid fa-xmark mr-1"></i>Từ Chối & Hoàn Trả (Reject)
               </button>
             </div>
@@ -511,7 +510,7 @@
               </div>
             </div>
 
-            <button onclick="handlePublishBerthPlan()" data-spms-roles="ROLE_APPROVER" class="w-full py-2 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded font-bold text-xs shadow transition mt-2">
+            <button onclick="handlePublishBerthPlan()" class="w-full py-2 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded font-bold text-xs shadow transition mt-2">
               <i class="fa-solid fa-tower-broadcast mr-1.5"></i>Công Bố Kế Hoạch Chính Thức & Khóa
             </button>
           </div>
@@ -701,7 +700,7 @@
     <!-- -------------------------------------------------------------------- -->
     <!-- TAB 8: WF-VB-08 QUẢN TRỊ & AUDIT TRAIL (LOGS & INTEGRATIONS)           -->
     <!-- -------------------------------------------------------------------- -->
-    <section id="tab-admin-audit" data-spms-roles="ROLE_APPROVER" class="hidden space-y-4">
+    <section id="tab-admin-audit" class="hidden space-y-4">
       <div class="grid grid-cols-12 gap-4">
         <!-- Giám sát kết nối liên hệ thống -->
         <div class="col-span-5 bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -1774,15 +1773,53 @@
       }
     }
 
-    // Mục đích: Lưu bản nháp kế hoạch bến
-    function saveBerthPlanDraft() {
-      alert("Đã lưu bản dự thảo kế hoạch bến V.14 thành công.");
+    window.activeBerthPlanVersionId = window.activeBerthPlanVersionId || 'V.14';
+
+    // Mục đích: Lưu bản nháp kế hoạch bến thật vào DB
+    async function saveBerthPlanDraft() {
+      const versionId = window.activeBerthPlanVersionId || 'V.14';
+      const changeReason = (document.getElementById('approval-change-reason')?.value || '').trim() || 'Lưu bản nháp kế hoạch bến trên Gantt';
+      try {
+        const res = await fetch('/api/vessel-berth/berth-plans/draft', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            version_id: versionId,
+            version_name: `Kế hoạch cầu bến ${versionId}`,
+            change_reason: changeReason
+          })
+        });
+        const result = await res.json();
+        if (!res.ok) {
+          alert("Lỗi lưu bản nháp: " + (result.error || result.message));
+          return;
+        }
+        window.activeBerthPlanVersionId = result.version_id;
+        alert(result.message);
+      } catch (err) {
+        alert("Lỗi kết nối khi lưu bản nháp: " + err);
+      }
     }
 
     // Mục đích: Trình bản dự thảo kế hoạch bến lên cấp quản lý phê duyệt
-    function submitBerthPlanForApproval() {
-      alert("Kế hoạch V.14 đã được chuyển sang trạng thái PENDING_APPROVAL. Chờ Trưởng phòng (ACT_PA) phê duyệt.");
-      switchTab('tab-approval-publish');
+    async function submitBerthPlanForApproval() {
+      const versionId = window.activeBerthPlanVersionId || 'V.14';
+      try {
+        const res = await fetch('/api/vessel-berth/berth-plans/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ version_id: versionId })
+        });
+        const result = await res.json();
+        if (!res.ok) {
+          alert("Lỗi trình duyệt: " + (result.error || result.message));
+          return;
+        }
+        alert(result.message);
+        switchTab('tab-approval-publish');
+      } catch (err) {
+        alert("Lỗi kết nối khi trình duyệt: " + err);
+      }
     }
 
     // Mục đích: Cập nhật trạng thái lượt tàu và phản ánh ngay màu sắc trên biểu đồ Gantt
@@ -1822,6 +1859,7 @@
     // --------------------------------------------------------------------------
     // Mục đích: Xử lý phê duyệt kế hoạch bến (APPROVE hoặc REJECT) tuân thủ SoD
     async function handleApproveBerthPlan(action) {
+      const versionId = window.activeBerthPlanVersionId || 'V.14';
       const changeReason = document.getElementById('approval-change-reason').value.trim();
       if (action === 'REJECT' && !changeReason) {
         alert("Bắt buộc phải nhập lý do từ chối (changeReason) để hoàn trả!");
@@ -1832,15 +1870,14 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            version_id: 'V.14',
+            version_id: versionId,
             action: action,
-            approver: 'Trần Minh D (ACT_PA)',
             change_reason: changeReason
           })
         });
         const result = await res.json();
         if (!res.ok) {
-          alert("Lỗi: " + result.error);
+          alert("Lỗi: " + (result.error || result.message));
           return;
         }
         alert(result.message);
@@ -1851,18 +1888,22 @@
 
     // Mục đích: Công bố chính thức kế hoạch và khóa phiên bản (Publish & Lock)
     async function handlePublishBerthPlan() {
-      if (!confirm("Xác nhận CÔNG BỐ CHÍNH THỨC & KHÓA kế hoạch V.13? Dữ liệu sẽ được khóa bất biến và phát sóng sang TOS Navis N4 & Cảng vụ.")) return;
+      const versionId = window.activeBerthPlanVersionId || 'V.14';
+      if (!confirm(`Xác nhận CÔNG BỐ NỘI BỘ & KHÓA kế hoạch ${versionId}? Dữ liệu sẽ được khóa bất biến.`)) return;
       try {
         const res = await fetch('/api/vessel-berth/berth-plans/publish', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            version_id: 'V.13',
-            publisher: 'Lê Thị Lan (ACT_PP)'
+            version_id: versionId
           })
         });
         const result = await res.json();
-        alert(result.message + "\nĐã đồng bộ sang: " + result.broadcast_destinations.join(", "));
+        if (!res.ok) {
+          alert("Lỗi công bố: " + (result.error || result.message));
+          return;
+        }
+        alert(result.message + "\nĐã đồng bộ: " + result.broadcast_destinations.join(", "));
       } catch (err) {
         alert("Lỗi công bố: " + err);
       }

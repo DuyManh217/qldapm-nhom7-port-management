@@ -1005,6 +1005,50 @@ def get_berth_plan_version():
 # Mục đích sử dụng: Mục đích: Kiểm tra tự động 4 ràng buộc vật lý & an toàn theo chuẩn Doc 100 (WF-VB-03): 1. Ràng buộc Mớn nước an toàn (Tide & Draft Buffer >= 0.5m) 2. Đệm cách ly an toàn giữa 2 tàu liên tiếp (Berth Separation Buffer >= 15m) 3. Giới hạn tầm với cẩu bờ (Crane Reach Limit) 4. Cửa sổ luồng hàng hải (Maritime Tide / Daylight Navigation Window)
 # Endpoint: "/api/vessel-berth/berth-plans/validate", methods=["POST"], "/api/v1/berth-plans/validate", methods=["POST"], "/berth-plans/validate", methods=["POST"]
 # ------------------------------------------------------------------------------
+def _evaluate_berth_constraints(cur):
+    """Kiểm tra 4 ràng buộc vật lý & an toàn cầu bến từ dữ liệu port call đang hoạt động."""
+    cur.execute("""
+        SELECT pc.*, v.loa, v.max_draft, b.depth_draft AS depth, b.name AS berth_name
+        FROM tbl_port_calls pc
+        JOIN tbl_vessels v ON pc.imo = v.imo
+        JOIN tbl_berths b ON pc.berth_id = b.berth_id
+        WHERE pc.status NOT IN ('CANCELLED', 'CLOSED', 'DEPARTED')
+    """)
+    calls = [dict(r) for r in cur.fetchall()]
+
+    violations = []
+    for c in calls:
+        arrival_draft = float(c.get("arrival_draft") or c.get("draft") or c.get("max_draft") or 10.0)
+        under_keel_clearance = float(c["depth"]) - arrival_draft
+        if under_keel_clearance < 0.5:
+            violations.append({
+                "rule": "UNDER_KEEL_CLEARANCE",
+                "severity": "CRITICAL",
+                "call_id": c["call_id"],
+                "vessel_name": c["vessel_name"],
+                "message": f"Mớn nước dưới sống tàu chỉ đạt {under_keel_clearance:.2f}m (< 0.5m cho phép tại {c['berth_name']})"
+            })
+
+    for i in range(len(calls)):
+        for j in range(i + 1, len(calls)):
+            c1, c2 = calls[i], calls[j]
+            if c1["berth_id"] == c2["berth_id"]:
+                t1_s, t1_e = parse_dt(c1["start_time"]), parse_dt(c1["end_time"])
+                t2_s, t2_e = parse_dt(c2["start_time"]), parse_dt(c2["end_time"])
+                if t1_s and t1_e and t2_s and t2_e and max(t1_s, t2_s) < min(t1_e, t2_e):
+                    dist = max(c1["start_meter"], c2["start_meter"]) - min(c1["end_meter"], c2["end_meter"])
+                    if dist < 15.0:
+                        violations.append({
+                            "rule": "VESSEL_SEPARATION_BUFFER",
+                            "severity": "WARNING",
+                            "call_id": f"{c1['call_id']} & {c2['call_id']}",
+                            "message": f"Khoảng cách giữa {c1['vessel_name']} và {c2['vessel_name']} tại cầu {c1['berth_id']} là {dist:.1f}m (< chuẩn an toàn 15m)"
+                        })
+
+    is_valid = len([v for v in violations if v["severity"] == "CRITICAL"]) == 0
+    return is_valid, violations
+
+
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/validate", methods=["POST"])
 @vessel_berth_bp.route("/api/v1/berth-plans/validate", methods=["POST"])
 @vessel_berth_bp.route("/berth-plans/validate", methods=["POST"])
@@ -1020,56 +1064,180 @@ def validate_berth_plans():
     """
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("""
-        SELECT pc.*, v.loa, v.max_draft, b.depth_draft AS depth, b.name AS berth_name
-        FROM tbl_port_calls pc
-        JOIN tbl_vessels v ON pc.imo = v.imo
-        JOIN tbl_berths b ON pc.berth_id = b.berth_id
-        WHERE pc.status NOT IN ('CANCELLED', 'CLOSED', 'DEPARTED')
-    """)
-    calls = [dict(r) for r in cur.fetchall()]
+    is_valid, violations = _evaluate_berth_constraints(cur)
     conn.close()
 
-    violations = []
-    # 1. Kiểm tra Mớn nước an toàn
-    for c in calls:
-        arrival_draft = float(c.get("arrival_draft") or c.get("draft") or c.get("max_draft") or 10.0)
-        under_keel_clearance = float(c["depth"]) - arrival_draft
-        if under_keel_clearance < 0.5:
-            violations.append({
-                "rule": "UNDER_KEEL_CLEARANCE",
-                "severity": "CRITICAL",
-                "call_id": c["call_id"],
-                "vessel_name": c["vessel_name"],
-                "message": f"Mớn nước dưới sống tàu chỉ đạt {under_keel_clearance:.2f}m (< 0.5m cho phép tại {c['berth_name']})"
-            })
-
-    # 2. Kiểm tra khoảng cách đệm an toàn giữa 2 tàu cùng cầu bến
-    for i in range(len(calls)):
-        for j in range(i + 1, len(calls)):
-            c1, c2 = calls[i], calls[j]
-            if c1["berth_id"] == c2["berth_id"]:
-                t1_s, t1_e = parse_dt(c1["start_time"]), parse_dt(c1["end_time"])
-                t2_s, t2_e = parse_dt(c2["start_time"]), parse_dt(c2["end_time"])
-                if t1_s and t1_e and t2_s and t2_e:
-                    # Kiểm tra chồng lấn thời gian
-                    if max(t1_s, t2_s) < min(t1_e, t2_e):
-                        dist = max(c1["start_meter"], c2["start_meter"]) - min(c1["end_meter"], c2["end_meter"])
-                        if dist < 15.0:
-                            violations.append({
-                                "rule": "VESSEL_SEPARATION_BUFFER",
-                                "severity": "WARNING",
-                                "call_id": f"{c1['call_id']} & {c2['call_id']}",
-                                "message": f"Khoảng cách giữa {c1['vessel_name']} và {c2['vessel_name']} tại cầu {c1['berth_id']} là {dist:.1f}m (< chuẩn an toàn 15m)"
-                            })
-
-    is_valid = len([v for v in violations if v["severity"] == "CRITICAL"]) == 0
     return jsonify({
         "is_valid": is_valid,
         "total_checks": 4,
         "passed_checks": 4 if is_valid and not violations else 3 if is_valid else 2,
         "violations": violations,
         "message": "Toàn bộ 4 ràng buộc vật lý & an toàn đạt chuẩn." if not violations else f"Phát hiện {len(violations)} cảnh báo/vi phạm ràng buộc."
+    }), 200
+
+
+@vessel_berth_bp.route("/api/vessel-berth/berth-plans/drafts", methods=["GET"])
+@vessel_berth_bp.route("/berth-plans/drafts", methods=["GET"])
+@jwt_required()
+def get_berth_plan_drafts():
+    """Lấy danh sách các phiên bản kế hoạch cầu bến (ưu tiên bản nháp & chờ duyệt)."""
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM tbl_berth_plan_versions ORDER BY updated_at DESC, version_id DESC")
+    versions = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return jsonify(versions), 200
+
+
+@vessel_berth_bp.route("/api/vessel-berth/berth-plans/version/<version_id>", methods=["GET"])
+@vessel_berth_bp.route("/berth-plans/version/<version_id>", methods=["GET"])
+@jwt_required()
+def get_berth_plan_version_detail(version_id):
+    """Lấy chi tiết một phiên bản kế hoạch cầu bến kèm danh sách port call hiện hành."""
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM tbl_berth_plan_versions WHERE version_id = ?", (version_id,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        return jsonify({"error": f"Không tìm thấy phiên bản kế hoạch {version_id}"}), 404
+    cur.execute("SELECT * FROM tbl_port_calls WHERE status NOT IN ('CANCELLED', 'CLOSED') ORDER BY start_time ASC")
+    calls = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    res = dict(row)
+    res["port_calls"] = calls
+    return jsonify(res), 200
+
+
+@vessel_berth_bp.route("/api/vessel-berth/berth-plans/draft", methods=["POST"])
+@vessel_berth_bp.route("/berth-plans/draft", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
+def save_berth_plan_draft():
+    """Lưu hoặc cập nhật bản nháp kế hoạch cầu bến thật vào DB, kiểm tra xung đột."""
+    data = request.get_json(silent=True) or {}
+    actor = get_actor_username()
+    version_id = str(data.get("version_id") or "").strip()
+    version_name = str(data.get("version_name") or "").strip()
+    change_reason = str(data.get("change_reason") or "Lưu bản nháp kế hoạch cầu bến").strip()
+    allocations = data.get("allocations") or []
+
+    conn = get_db()
+    cur = conn.cursor()
+
+    # Áp dụng điều chỉnh vị trí/thời gian nếu có trong payload, kiểm tra va chạm trước
+    for alloc in allocations:
+        cid = alloc.get("call_id")
+        berth_id = alloc.get("berth_id")
+        s_m = alloc.get("start_meter")
+        e_m = alloc.get("end_meter")
+        s_t = alloc.get("start_time")
+        e_t = alloc.get("end_time")
+        if cid and berth_id and s_m is not None and e_m is not None and s_t and e_t:
+            collision = check_berth_collision(berth_id, float(s_m), float(e_m), s_t, e_t, exclude_call_id=cid)
+            if collision:
+                conn.close()
+                return jsonify({
+                    "code": "ERR_BERTH_COLLISION",
+                    "error": f"Xung đột cầu bến với tàu {collision['vessel_name']} ({collision['call_id']})"
+                }), 409
+            cur.execute("""
+                UPDATE tbl_port_calls
+                SET berth_id = ?, start_meter = ?, end_meter = ?, start_time = ?, end_time = ?
+                WHERE call_id = ?
+            """, (berth_id, float(s_m), float(e_m), s_t, e_t, cid))
+
+    is_valid, violations = _evaluate_berth_constraints(cur)
+
+    if not version_id:
+        version_id = f"V.DRAFT-{int(time.time()) % 100000}"
+
+    if not version_name:
+        version_name = f"Kế hoạch cầu bến {version_id}"
+
+    cur.execute("SELECT * FROM tbl_berth_plan_versions WHERE version_id = ?", (version_id,))
+    existing = cur.fetchone()
+    if existing:
+        if existing["is_locked"] or existing["status"] == "OFFICIAL_PUBLISHED":
+            conn.close()
+            return jsonify({"error": f"Phiên bản {version_id} đã khóa/công bố, không thể ghi đè bản nháp!"}), 409
+        cur.execute("""
+            UPDATE tbl_berth_plan_versions
+            SET version_name = ?, status = 'DRAFT', created_by = ?, change_reason = ?, is_locked = 0, updated_at = CURRENT_TIMESTAMP
+            WHERE version_id = ?
+        """, (version_name, actor, change_reason, version_id))
+    else:
+        cur.execute("""
+            INSERT INTO tbl_berth_plan_versions (version_id, version_name, status, created_by, change_reason, is_locked)
+            VALUES (?, ?, 'DRAFT', ?, ?, 0)
+        """, (version_id, version_name, actor, change_reason))
+
+    conn.commit()
+    conn.close()
+
+    add_audit_entry("BERTH_PLAN", version_id, "SAVE_DRAFT", actor, f"Lưu bản nháp {version_id}: {change_reason}")
+    return jsonify({
+        "code": "SUCCESS",
+        "message": f"Đã lưu bản nháp kế hoạch {version_id} thành công.",
+        "version_id": version_id,
+        "version_name": version_name,
+        "status": "DRAFT",
+        "created_by": actor,
+        "is_valid": is_valid,
+        "violations": violations
+    }), 201 if not existing else 200
+
+
+@vessel_berth_bp.route("/api/vessel-berth/berth-plans/submit", methods=["POST"])
+@vessel_berth_bp.route("/berth-plans/submit", methods=["POST"])
+@jwt_required()
+@role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
+def submit_berth_plan():
+    """Trình duyệt bản nháp kế hoạch bến (DRAFT/REJECTED -> PENDING_APPROVAL)."""
+    data = request.get_json(silent=True) or {}
+    version_id = str(data.get("version_id") or "").strip()
+    if not version_id:
+        return jsonify({"error": "Thiếu version_id cần trình duyệt"}), 400
+    actor = get_actor_username()
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM tbl_berth_plan_versions WHERE version_id = ?", (version_id,))
+    v = cur.fetchone()
+    if not v:
+        conn.close()
+        return jsonify({"error": f"Không tìm thấy phiên bản kế hoạch {version_id}"}), 404
+    if v["is_locked"] or v["status"] == "OFFICIAL_PUBLISHED":
+        conn.close()
+        return jsonify({"error": f"Phiên bản {version_id} đã công bố và khóa!"}), 409
+    if v["status"] not in ("DRAFT", "REJECTED"):
+        conn.close()
+        return jsonify({"error": f"Chỉ có thể trình duyệt từ trạng thái DRAFT hoặc REJECTED (hiện tại: {v['status']})"}), 409
+
+    is_valid, violations = _evaluate_berth_constraints(cur)
+    if not is_valid:
+        conn.close()
+        return jsonify({
+            "code": "ERR_PLAN_CONSTRAINT_VIOLATION",
+            "error": "Kế hoạch còn vi phạm ràng buộc an toàn CRITICAL, không thể trình duyệt!",
+            "violations": violations
+        }), 422
+
+    cur.execute("""
+        UPDATE tbl_berth_plan_versions
+        SET status = 'PENDING_APPROVAL', updated_at = CURRENT_TIMESTAMP
+        WHERE version_id = ?
+    """, (version_id,))
+    conn.commit()
+    conn.close()
+
+    add_audit_entry("BERTH_PLAN", version_id, "SUBMIT", actor, f"Trình duyệt phiên bản {version_id}")
+    return jsonify({
+        "code": "SUCCESS",
+        "message": f"Đã trình duyệt phiên bản {version_id} (PENDING_APPROVAL).",
+        "version_id": version_id,
+        "status": "PENDING_APPROVAL",
+        "violations": violations
     }), 200
 
 
@@ -1195,6 +1363,14 @@ def approve_berth_plan():
         conn.close()
         return jsonify({"error": f"Không tìm thấy phiên bản kế hoạch {version_id}"}), 404
 
+    if v["is_locked"] or v["status"] == "OFFICIAL_PUBLISHED":
+        conn.close()
+        return jsonify({"error": f"Phiên bản {version_id} đã công bố và khóa, không thể phê duyệt lại!"}), 409
+
+    if v["status"] not in ("PENDING_APPROVAL", "DRAFT"):
+        conn.close()
+        return jsonify({"error": f"Không thể {action} phiên bản ở trạng thái {v['status']}"}), 409
+
     # Kiểm tra SoD
     if approver == v["created_by"]:
         conn.close()
@@ -1244,6 +1420,14 @@ def publish_berth_plan():
         conn.close()
         return jsonify({"error": f"Không tìm thấy phiên bản {version_id}"}), 404
 
+    if v["is_locked"] or v["status"] == "OFFICIAL_PUBLISHED":
+        conn.close()
+        return jsonify({"error": f"Phiên bản {version_id} đã được công bố và khóa trước đó!"}), 409
+
+    if v["status"] != "APPROVED":
+        conn.close()
+        return jsonify({"error": f"Chỉ được công bố phiên bản đã phê duyệt (APPROVED). Trạng thái hiện tại: {v['status']}"}), 409
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     cur.execute("""
         UPDATE tbl_berth_plan_versions SET
@@ -1256,10 +1440,11 @@ def publish_berth_plan():
 
     add_audit_entry("BERTH_PLAN", version_id, "PUBLISH", publisher, f"Công bố chính thức và khóa phiên bản {version_id}")
     return jsonify({
-        "message": f"Công bố thành công phiên bản kế hoạch {version_id}",
+        "message": f"Công bố nội bộ thành công phiên bản kế hoạch {version_id}",
         "version_id": version_id,
+        "status": "OFFICIAL_PUBLISHED",
         "is_locked": True,
-        "broadcast_destinations": ["TOS Navis N4", "Vessel Dispatcher (VD)", "Cổng hãng tàu ePort", "Trạm Hoa tiêu KV1"]
+        "broadcast_destinations": ["Nội bộ SPMS (Demo Mode)", "Điều độ Tàu & Cầu bến (ACT_VD)", "Bảng giám sát & Audit Log"]
     }), 200
 
 

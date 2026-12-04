@@ -7,6 +7,7 @@
 
 from flask import Blueprint, request, jsonify, render_template
 from datetime import datetime
+import os
 import time
 from db import get_db, init_db, seed_data
 from auth_utils import jwt_required, role_required, get_actor_username
@@ -599,6 +600,12 @@ def simulate_race_condition():
 @jwt_required()
 @role_required("ROLE_ADMIN")
 def reset_yard():
+    import db as _db_mod
+    if not _db_mod.is_test_env() and os.environ.get("SPMS_ALLOW_DEMO_RESET", "0") != "1":
+        return jsonify({
+            "code": "ERR_DEMO_RESET_PROTECTED",
+            "message": "DB demo đang được bảo vệ khỏi thao tác reset ngoài môi trường kiểm thử (SPMS_ENV=test)."
+        }), 403
     conn = get_db()
     cur = conn.cursor()
     # Clean tables and re-seed

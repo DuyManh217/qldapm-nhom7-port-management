@@ -38,9 +38,59 @@ PG_PORT = int(os.environ.get("SPMS_PG_PORT", "5432"))
 PG_USER = os.environ.get("SPMS_PG_USER", "postgres")
 PG_PASSWORD = os.environ.get("SPMS_PG_PASSWORD", "123456")
 PG_DBNAME = os.environ.get("SPMS_PG_DBNAME", "spms_db")
+SPMS_ENV = os.environ.get("SPMS_ENV", "demo").strip().lower()
+TEST_PG_DBNAME = os.environ.get("SPMS_TEST_PG_DBNAME", "spms_test_db")
 SPMS_FORCE_SQLITE = os.environ.get("SPMS_FORCE_SQLITE", "0") == "1"
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spms.db")
+TEST_DB_PATH = os.environ.get("SPMS_TEST_SQLITE_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "spms_test.db"))
+_TEST_PG_DB_ENSURED = set()
+
+
+def is_test_env():
+    """Kiểm tra hệ thống có đang chạy trong môi trường kiểm thử cách ly (SPMS_ENV=test) hay không."""
+    return os.environ.get("SPMS_ENV", SPMS_ENV).strip().lower() == "test"
+
+
+def get_effective_pg_dbname():
+    """Trả về tên database PostgreSQL tách biệt cho test hoặc demo."""
+    if is_test_env():
+        test_db = os.environ.get("SPMS_TEST_PG_DBNAME", TEST_PG_DBNAME)
+        return test_db if test_db != PG_DBNAME else f"{PG_DBNAME}_test"
+    return PG_DBNAME
+
+
+def get_effective_sqlite_path():
+    """Trả về đường dẫn file SQLite tách biệt cho test hoặc demo."""
+    if is_test_env():
+        return os.environ.get("SPMS_TEST_SQLITE_PATH", TEST_DB_PATH)
+    return DB_PATH
+
+
+def _ensure_test_pg_database(dbname):
+    """Tự động tạo database PostgreSQL riêng cho kiểm thử nếu chưa tồn tại."""
+    if dbname in _TEST_PG_DB_ENSURED:
+        return
+    try:
+        maint_conn = psycopg2.connect(
+            host=PG_HOST,
+            port=PG_PORT,
+            user=PG_USER,
+            password=PG_PASSWORD,
+            dbname="postgres",
+            connect_timeout=3,
+        )
+        maint_conn.autocommit = True
+        cur = maint_conn.cursor()
+        cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (dbname,))
+        if not cur.fetchone():
+            safe_name = re.sub(r"[^a-zA-Z0-9_]", "_", dbname)
+            cur.execute(f'CREATE DATABASE "{safe_name}"')
+        cur.close()
+        maint_conn.close()
+        _TEST_PG_DB_ENSURED.add(dbname)
+    except Exception:
+        pass
 
 class PostgresCursorWrapper:
     """
@@ -284,20 +334,23 @@ class PostgresConnectionWrapper:
 # ------------------------------------------------------------------------------
 def get_db():
     if not SPMS_FORCE_SQLITE and HAS_PSYCOPG2:
+        target_pg_db = get_effective_pg_dbname()
+        if is_test_env():
+            _ensure_test_pg_database(target_pg_db)
         try:
             raw_conn = psycopg2.connect(
                 host=PG_HOST,
                 port=PG_PORT,
                 user=PG_USER,
                 password=PG_PASSWORD,
-                dbname=PG_DBNAME,
+                dbname=target_pg_db,
                 connect_timeout=3
             )
             return PostgresConnectionWrapper(raw_conn)
         except Exception:
             pass
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(get_effective_sqlite_path())
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -324,9 +377,10 @@ def get_db_engine():
 # ------------------------------------------------------------------------------
 def get_db_info():
     engine = get_db_engine()
+    env_label = "TEST_ISOLATED" if is_test_env() else "DEMO"
     if engine == "POSTGRESQL":
-        return f"PostgreSQL (Database: {PG_DBNAME} @ {PG_HOST}:{PG_PORT})"
-    return f"SQLite Embedded ({DB_PATH})"
+        return f"PostgreSQL [{env_label}] (Database: {get_effective_pg_dbname()} @ {PG_HOST}:{PG_PORT})"
+    return f"SQLite Embedded [{env_label}] ({get_effective_sqlite_path()})"
 
 
 # ------------------------------------------------------------------------------

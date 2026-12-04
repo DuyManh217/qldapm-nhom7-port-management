@@ -16,6 +16,8 @@ BACKEND_DIR = os.path.join(ROOT_DIR, "backend")
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
+os.environ.setdefault("SPMS_ENV", "test")
+
 import db  # noqa: E402
 
 
@@ -38,7 +40,7 @@ class TestPostgresDemoSmoke(unittest.TestCase):
             cur = conn.cursor()
             cur.execute("SELECT current_database();")
             dbname = cur.fetchone()[0]
-            self.assertEqual(dbname, db.PG_DBNAME)
+            self.assertEqual(dbname, db.get_effective_pg_dbname())
         finally:
             conn.close()
 
@@ -134,6 +136,11 @@ class TestPostgresDemoSmoke(unittest.TestCase):
             self.assertEqual(cur_check.fetchone()[0], 0)
         finally:
             conn_check.close()
+
+    def test_05_test_db_isolated_from_demo_db(self):
+        self.assertTrue(db.is_test_env())
+        self.assertNotEqual(db.get_effective_pg_dbname(), db.PG_DBNAME)
+        self.assertNotEqual(db.get_effective_sqlite_path(), db.DB_PATH)
 
 
 if __name__ == "__main__":

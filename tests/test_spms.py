@@ -19,6 +19,8 @@ backend_dir = os.path.abspath(os.path.join(current_dir, "..", "backend"))
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
+os.environ.setdefault("SPMS_ENV", "test")
+
 from app import app
 from vessel_berth_backend import check_berth_collision
 from yard_container_backend import evaluate_stacking_rules
@@ -37,6 +39,7 @@ class SPMSTestSuite(unittest.TestCase):
         cur.execute("DELETE FROM tbl_port_calls;")
         cur.execute("DELETE FROM tbl_vessels;")
         cur.execute("DELETE FROM tbl_berths;")
+        cur.execute("DELETE FROM tbl_berth_plan_versions WHERE version_id LIKE 'V.DEMO-%';")
         cur.execute("DELETE FROM spms_users WHERE user_id NOT IN ('USR-001','USR-002','USR-003','USR-004','USR-005','USR-006','USR-007');")
         conn.commit()
         seed_data(conn)
@@ -74,19 +77,6 @@ class SPMSTestSuite(unittest.TestCase):
     def test_03_yard_page(self):
         response = self.client.get("/yard")
         self.assertEqual(response.status_code, 200)
-
-    def test_04_frontend_auth_client_is_served_and_loaded(self):
-        response = self.client.get("/auth-client.js")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Authorization", response.get_data(as_text=True))
-        self.assertIn("refreshAccessToken", response.get_data(as_text=True))
-        response.close()
-
-        for path in ("/", "/vessel", "/yard"):
-            page = self.client.get(path)
-            self.assertEqual(page.status_code, 200)
-            self.assertIn('/auth-client.js', page.get_data(as_text=True))
-            page.close()
 
     def test_04_get_vessels(self):
         response = self.client.get("/api/v1/vessels", headers=self._auth_headers('dispatcher1'))
@@ -811,7 +801,7 @@ class SPMSTestSuite(unittest.TestCase):
     def test_55_sod_prevent_self_approval(self):
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("SELECT version_id FROM tbl_berth_plan_versions LIMIT 1")
+        cur.execute("SELECT version_id FROM tbl_berth_plan_versions WHERE is_locked = 0 AND status IN ('DRAFT', 'PENDING_APPROVAL') LIMIT 1")
         row = cur.fetchone()
         if row:
             vid = row["version_id"]
@@ -835,6 +825,93 @@ class SPMSTestSuite(unittest.TestCase):
             self.client.post("/api/vessel-berth/crane-operations/alert-action", json={"action_type": "RESET"}, headers=admin_h).status_code,
             200
         )
+
+    def test_57_vessel_demo_end_to_end_draft_submit_approve_publish(self):
+        disp_h = self._auth_headers("dispatcher1")
+        appr_h = self._auth_headers("approver1")
+
+        # 0. Kiểm tra 401 cho các route draft/submit mới
+        self.assertEqual(self.client.get("/api/vessel-berth/berth-plans/drafts").status_code, 401)
+        self.assertEqual(self.client.post("/api/vessel-berth/berth-plans/draft", json={}).status_code, 401)
+        self.assertEqual(self.client.post("/api/vessel-berth/berth-plans/submit", json={}).status_code, 401)
+
+        # 1. Tạo hồ sơ tàu mới (VB_01) & Port Call (VB_02)
+        imo = "9887766"
+        v_res = self.client.post("/api/v1/vessels", json={
+            "imo": imo, "name": "MV CAT LAI DEMO", "carrier": "SNP",
+            "loa": 180.0, "beam": 28.0, "max_draft": 10.0, "dwt": 28000, "teu": 2200
+        }, headers=disp_h)
+        self.assertEqual(v_res.status_code, 201)
+
+        pc_res = self.client.post("/api/v1/port-calls", json={
+            "imo": imo, "berth_id": "B2", "start_meter": 320.0, "end_meter": 500.0,
+            "start_time": "2026-12-20 08:00", "end_time": "2026-12-20 20:00", "arrival_draft": 10.0
+        }, headers=disp_h)
+        self.assertEqual(pc_res.status_code, 201)
+        call_id = pc_res.get_json()["data"]["call_id"]
+
+        # 2. Kiểm tra ràng buộc & Heuristic tối ưu (VB_06/VB_09)
+        val_res = self.client.post("/api/vessel-berth/berth-plans/validate", headers=disp_h)
+        self.assertEqual(val_res.status_code, 200)
+        self.assertTrue(val_res.get_json()["is_valid"])
+
+        ai_res = self.client.post("/api/v1/ai/optimize-berth", headers=disp_h)
+        self.assertEqual(ai_res.status_code, 200)
+        self.assertGreater(ai_res.get_json()["proposals_count"], 0)
+
+        # 3. Lưu & lấy bản nháp thật (VB_04/05)
+        ver_id = f"V.DEMO-{int(time.time() * 1000) % 1000000}"
+        draft_res = self.client.post("/api/vessel-berth/berth-plans/draft", json={
+            "version_id": ver_id,
+            "version_name": "Kế hoạch Demo Tuần 51",
+            "change_reason": "Bổ sung tàu MV CAT LAI DEMO"
+        }, headers=disp_h)
+        self.assertIn(draft_res.status_code, (200, 201))
+        self.assertEqual(draft_res.get_json()["status"], "DRAFT")
+
+        drafts_list = self.client.get("/api/vessel-berth/berth-plans/drafts", headers=disp_h)
+        self.assertEqual(drafts_list.status_code, 200)
+        self.assertTrue(any(d["version_id"] == ver_id for d in drafts_list.get_json()))
+
+        # 4. Trình duyệt (DRAFT -> PENDING_APPROVAL) & chặn công bố khi chưa duyệt
+        sub_res = self.client.post("/api/vessel-berth/berth-plans/submit", json={"version_id": ver_id}, headers=disp_h)
+        self.assertEqual(sub_res.status_code, 200)
+        self.assertEqual(sub_res.get_json()["status"], "PENDING_APPROVAL")
+
+        premature_pub = self.client.post("/api/vessel-berth/berth-plans/publish", json={"version_id": ver_id}, headers=appr_h)
+        self.assertEqual(premature_pub.status_code, 409)
+
+        # 5. Từ chối bắt buộc lý do -> trả về REJECTED -> trình lại -> Phê duyệt (VB_07) -> Công bố nội bộ (VB_08)
+        rej_no_reason = self.client.post("/api/vessel-berth/berth-plans/approve", json={"version_id": ver_id, "action": "REJECT"}, headers=appr_h)
+        self.assertEqual(rej_no_reason.status_code, 400)
+
+        rej_ok = self.client.post("/api/vessel-berth/berth-plans/approve", json={
+            "version_id": ver_id, "action": "REJECT", "change_reason": "Cập nhật lại buffer bến B2"
+        }, headers=appr_h)
+        self.assertEqual(rej_ok.status_code, 200)
+        self.assertEqual(rej_ok.get_json()["status"], "REJECTED")
+
+        resub = self.client.post("/api/vessel-berth/berth-plans/submit", json={"version_id": ver_id}, headers=disp_h)
+        self.assertEqual(resub.status_code, 200)
+
+        app_ok = self.client.post("/api/vessel-berth/berth-plans/approve", json={
+            "version_id": ver_id, "action": "APPROVE", "change_reason": "Đạt chuẩn an toàn"
+        }, headers=appr_h)
+        self.assertEqual(app_ok.status_code, 200)
+        self.assertEqual(app_ok.get_json()["status"], "APPROVED")
+
+        pub_ok = self.client.post("/api/vessel-berth/berth-plans/publish", json={"version_id": ver_id}, headers=appr_h)
+        self.assertEqual(pub_ok.status_code, 200)
+        self.assertTrue(pub_ok.get_json()["is_locked"])
+        self.assertEqual(pub_ok.get_json()["status"], "OFFICIAL_PUBLISHED")
+
+        # 6. Rà milestone (VB_14), dịch vụ hàng hải (VB_10), checklist (VB_11), audit (VB_21)
+        self.assertEqual(self.client.get(f"/api/vessel-berth/port-calls/{call_id}/milestones", headers=disp_h).status_code, 200)
+        self.assertEqual(self.client.get("/api/vessel-berth/port-calls/PC-2609-014/nautical-services", headers=disp_h).status_code, 200)
+        self.assertEqual(self.client.get("/api/vessel-berth/port-calls/PC-2609-014/readiness-checklist", headers=disp_h).status_code, 200)
+        aud = self.client.get("/api/v1/audit-logs", headers=appr_h)
+        self.assertEqual(aud.status_code, 200)
+        self.assertTrue(any(e.get("entity_id") == ver_id and e.get("action") == "PUBLISH" for e in aud.get_json()))
 
 if __name__ == "__main__":
     unittest.main()

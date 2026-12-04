@@ -11,8 +11,32 @@ permissions:
 
 jobs:
   lint-and-test:
-    name: Lint and automated tests
+    name: Lint and PostgreSQL isolated tests
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: 123456
+          POSTGRES_DB: spms_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      SPMS_ENV: test
+      SPMS_PG_HOST: 127.0.0.1
+      SPMS_PG_PORT: 5432
+      SPMS_PG_USER: postgres
+      SPMS_PG_PASSWORD: 123456
+      SPMS_PG_DBNAME: spms_db
+      SPMS_TEST_PG_DBNAME: spms_test_db
 
     steps:
       - name: Checkout source code
@@ -34,6 +58,15 @@ jobs:
       - name: Run focused lint checks
         run: python -m flake8 backend tests run_demo.py run_tests.py --select=E9,F63,F7,F82 --max-line-length=120
 
-      - name: Run automated tests
-        run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Verify isolated PostgreSQL test DB & run automated tests
+        run: |
+          set -o pipefail
+          python run_tests.py | tee ci_test_output.log
+
+      - name: Upload CI test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spms-ci-test-log
+          path: ci_test_output.log
 
