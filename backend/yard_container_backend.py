@@ -7,6 +7,7 @@
 
 from flask import Blueprint, request, jsonify, render_template
 from datetime import datetime
+import math
 import os
 import time
 import uuid
@@ -249,7 +250,7 @@ def create_container():
     if is_reefer:
         try:
             set_temp = float(data.get("set_temp_celsius", -18.0))
-            if set_temp < -35.0 or set_temp > 25.0:
+            if not math.isfinite(set_temp) or set_temp < -35.0 or set_temp > 25.0:
                 conn.close()
                 return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải nằm trong khoảng -35°C đến +25°C!"}), 400
         except (ValueError, TypeError):
@@ -343,7 +344,7 @@ def update_container(container_no):
         if cont["is_reefer"]:
             try:
                 t_val = float(data.get("set_temp_celsius", cont.get("set_temp_celsius") if cont.get("set_temp_celsius") is not None else -18.0))
-                if t_val < -35.0 or t_val > 25.0:
+                if not math.isfinite(t_val) or t_val < -35.0 or t_val > 25.0:
                     conn.close()
                     return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải nằm trong khoảng -35°C đến +25°C!"}), 400
                 cont["set_temp_celsius"] = t_val
@@ -355,7 +356,7 @@ def update_container(container_no):
     elif cont.get("is_reefer") and "set_temp_celsius" in data:
         try:
             t_val = float(data["set_temp_celsius"])
-            if t_val < -35.0 or t_val > 25.0:
+            if not math.isfinite(t_val) or t_val < -35.0 or t_val > 25.0:
                 conn.close()
                 return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải nằm trong khoảng -35°C đến +25°C!"}), 400
             cont["set_temp_celsius"] = t_val

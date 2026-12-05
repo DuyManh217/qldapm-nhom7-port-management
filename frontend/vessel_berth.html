@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Module 1: Quản lý Tàu & Cầu bến (Vessel & Berth) - SPMS Cát Lái</title>
+  <script src="/auth-client.js"></script>
   <!-- 
     ==============================================================================
     TỔNG CÔNG TY TÂN CẢNG SÀI GÒN (SNP) - HỆ THỐNG ĐIỀU HÀNH KHAI THÁC CẢNG SPMS
@@ -2488,9 +2489,38 @@
       }
     }
 
-    // Mục đích: Xuất báo cáo KPI ra tập tin bảng tính Excel
-    function exportKpiReport() {
-      alert("Đang trích xuất dữ liệu KPI phân hệ Quản lý Tàu & Cầu bến ra tập tin Excel (SPMS_Vessel_Berth_KPIs.xlsx)...");
+    // Mục đích: Xuất báo cáo KPI thực tế ra tập tin CSV/Excel tải xuống (D127-09)
+    async function exportKpiReport() {
+      try {
+        const res = await fetch('/api/vessel-berth/kpis');
+        if (!res.ok) {
+          alert("Không thể tải dữ liệu KPI (HTTP " + res.status + "). Vui lòng đăng nhập lại.");
+          return;
+        }
+        const kpi = await res.json();
+        const rows = [
+          ["Chi tieu KPI", "Gia tri", "Don vi"],
+          ["Tong chieu dai cau ben", kpi.total_berth_meters, "m"],
+          ["So cau ben", kpi.total_berths, "ben"],
+          ["Luot tau dang hoat dong", kpi.active_port_calls, "tau"],
+          ["Chieu dai dang chiem cho", kpi.occupied_meters, "m"],
+          ["He so su dung cau ben", kpi.berth_utilization_percent, "%"],
+          ["Nang suat cau bo", kpi.crane_productivity_moves_per_hour, "moves/h"],
+          ["Thoi gian xuat bao cao", kpi.report_generated_at, "UTC+7"]
+        ];
+        const csvContent = "\uFEFF" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "SPMS_Vessel_Berth_KPIs.csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        alert("Lỗi khi xuất báo cáo KPI: " + err);
+      }
     }
 
     // --------------------------------------------------------------------------

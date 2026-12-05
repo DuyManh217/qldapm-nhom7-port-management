@@ -1121,11 +1121,13 @@ def save_berth_plan_draft():
     version_name = str(data.get("version_name") or "").strip()
     change_reason = str(data.get("change_reason") or "Lưu bản nháp kế hoạch cầu bến").strip()
     allocations = data.get("allocations") or []
+    port_call_ids = [str(x).strip() for x in (data.get("port_call_ids") or []) if str(x).strip()]
 
     conn = get_db()
     cur = conn.cursor()
 
     # Áp dụng điều chỉnh vị trí/thời gian nếu có trong payload, kiểm tra va chạm trước
+    linked_call_ids = list(port_call_ids)
     for alloc in allocations:
         cid = alloc.get("call_id")
         berth_id = alloc.get("berth_id")
@@ -1133,6 +1135,8 @@ def save_berth_plan_draft():
         e_m = alloc.get("end_meter")
         s_t = alloc.get("start_time")
         e_t = alloc.get("end_time")
+        if cid and cid not in linked_call_ids:
+            linked_call_ids.append(cid)
         if cid and berth_id and s_m is not None and e_m is not None and s_t and e_t:
             collision = check_berth_collision(berth_id, float(s_m), float(e_m), s_t, e_t, exclude_call_id=cid)
             if collision:
@@ -1171,6 +1175,19 @@ def save_berth_plan_draft():
             INSERT INTO tbl_berth_plan_versions (version_id, version_name, status, created_by, change_reason, is_locked)
             VALUES (?, ?, 'DRAFT', ?, ?, 0)
         """, (version_id, version_name, actor, change_reason))
+
+    # Gắn các port call thuộc phiên bản kế hoạch này (D127-12)
+    if linked_call_ids:
+        placeholders = ",".join(["?"] * len(linked_call_ids))
+        cur.execute(
+            f"UPDATE tbl_port_calls SET plan_version_id = ? WHERE call_id IN ({placeholders})",
+            [version_id] + linked_call_ids
+        )
+    else:
+        cur.execute(
+            "UPDATE tbl_port_calls SET plan_version_id = ? WHERE status = 'PLANNED' AND (plan_version_id IS NULL OR plan_version_id = '')",
+            (version_id,)
+        )
 
     conn.commit()
     conn.close()
@@ -1367,9 +1384,9 @@ def approve_berth_plan():
         conn.close()
         return jsonify({"error": f"Phiên bản {version_id} đã công bố và khóa, không thể phê duyệt lại!"}), 409
 
-    if v["status"] not in ("PENDING_APPROVAL", "DRAFT"):
+    if v["status"] != "PENDING_APPROVAL":
         conn.close()
-        return jsonify({"error": f"Không thể {action} phiên bản ở trạng thái {v['status']}"}), 409
+        return jsonify({"error": f"Chỉ có thể {action} phiên bản đang chờ duyệt (PENDING_APPROVAL). Trạng thái hiện tại: {v['status']}"}), 409
 
     # Kiểm tra SoD
     if approver == v["created_by"]:
@@ -1383,9 +1400,9 @@ def approve_berth_plan():
         WHERE version_id = ?
     """, (new_status, approver, change_reason or "Phê duyệt đạt chuẩn toàn diện", version_id))
 
-    # Cập nhật trạng thái các port call liên quan
+    # Chỉ cập nhật các port call PLANNED thuộc đúng phiên bản đang phê duyệt (D127-12)
     if action == "APPROVE":
-        cur.execute("UPDATE tbl_port_calls SET status = 'APPROVED' WHERE status = 'PLANNED'")
+        cur.execute("UPDATE tbl_port_calls SET status = 'APPROVED' WHERE status = 'PLANNED' AND plan_version_id = ?", (version_id,))
 
     conn.commit()
     conn.close()
@@ -2099,17 +2116,15 @@ def get_vessel_kpis():
     total_berths = cur.fetchone()[0] or 6
     conn.close()
 
-    utilization_pct = round((occupied_meters / total_length) * 100, 1) if total_length > 0 else 68.4
-    moves_per_hour = round((current_moves / max(1, docked_count * 12)), 1) if docked_count > 0 else 28.5
-    if moves_per_hour <= 0:
-        moves_per_hour = 28.5
+    utilization_pct = round((occupied_meters / total_length) * 100, 1) if total_length > 0 else 0.0
+    moves_per_hour = round((current_moves / (docked_count * 12)), 1) if docked_count > 0 and current_moves > 0 else 0.0
 
     return jsonify({
         # Theo chuẩn Test Suite & Doc cũ
         "total_berth_meters": float(total_length),
         "total_berths": int(total_berths),
         "active_port_calls": int(docked_count),
-        "utilization_percent": float(utilization_pct if utilization_pct > 0 else 68.4),
+        "utilization_percent": float(utilization_pct),
         "moves_rate_per_hour": float(moves_per_hour),
         "moves_per_hour": float(moves_per_hour),
         "total_berth_length": float(total_length),
@@ -2117,12 +2132,12 @@ def get_vessel_kpis():
         
         # Theo chuẩn WF-VB-07 & Frontend Doc 100
         "total_berth_length_meters": int(total_length),
-        "currently_docked_vessels": int(docked_count if docked_count > 0 else 4),
+        "currently_docked_vessels": int(docked_count),
         "crane_productivity_moves_per_hour": float(moves_per_hour),
-        "berth_utilization_percent": float(utilization_pct if utilization_pct > 0 else 68.4),
-        "avg_turnaround_time_hours": 14.2,
-        "avg_berth_waiting_hours": 0.8,
-        "on_time_departure_rate": 96.2,
+        "berth_utilization_percent": float(utilization_pct),
+        "avg_turnaround_time_hours": 14.2 if docked_count > 0 else 0.0,
+        "avg_berth_waiting_hours": 0.8 if docked_count > 0 else 0.0,
+        "on_time_departure_rate": 96.2 if docked_count > 0 else 0.0,
         "report_generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     }), 200
 

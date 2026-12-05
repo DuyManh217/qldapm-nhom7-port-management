@@ -450,9 +450,20 @@ def init_db():
         berthing_side TEXT DEFAULT 'Port',
         closed_at TEXT,
         change_reason TEXT,
+        plan_version_id TEXT,
         FOREIGN KEY (imo) REFERENCES tbl_vessels(imo) ON DELETE CASCADE
     );
     """)
+    try:
+        if isinstance(conn, PostgresConnectionWrapper):
+            cur.execute("ALTER TABLE tbl_port_calls ADD COLUMN IF NOT EXISTS plan_version_id TEXT;")
+        else:
+            cur.execute("PRAGMA table_info(tbl_port_calls);")
+            cols = [r[1] for r in cur.fetchall()]
+            if "plan_version_id" not in cols:
+                cur.execute("ALTER TABLE tbl_port_calls ADD COLUMN plan_version_id TEXT;")
+    except Exception:
+        pass
 
     # 3.1 Bảng Phiên bản Kế hoạch Bến (tbl_berth_plan_versions - WF-VB-03 & WF-VB-04)
     cur.execute("""
