@@ -154,6 +154,21 @@
         </div>
 
         <div id="manual-move-alert" class="hidden p-2.5 rounded-lg border text-xs leading-relaxed"></div>
+
+        <!-- SỨC CHỨA BLOCK & CẢNH BÁO THỜI GIAN THỰC -->
+        <div class="space-y-2 border-t border-slate-800 pt-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-[11px] font-bold text-slate-300 uppercase tracking-wider flex items-center space-x-1.5">
+              <i class="fa-solid fa-chart-pie text-amber-400"></i>
+              <span>Sức Chứa Block &amp; Cảnh Báo Bãi</span>
+            </h4>
+            <button type="button" onclick="loadAlerts()" class="text-[10px] text-purple-400 hover:text-purple-300 font-semibold">↻ Làm mới</button>
+          </div>
+          <div id="block-capacity-list" class="grid grid-cols-3 gap-1.5 text-[10px]"></div>
+          <div id="yard-alerts-list" class="space-y-1.5 max-h-44 overflow-y-auto pr-1 text-[11px]">
+            <div class="text-slate-500 italic">Đang tải cảnh báo...</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -191,8 +206,9 @@
           containersCache[c.container_no] = c;
           const opt = document.createElement('option');
           opt.value = c.container_no;
-          const typeStr = c.is_reefer ? 'LẠNH' : (c.is_hazardous ? 'NGUY HIỂM' : 'KHÔ');
-          opt.textContent = `${c.container_no} [${c.iso_type} | ${(c.weight_kg/1000).toFixed(1)}T | ${typeStr}] · Vị trí: ${c.slot_id}`;
+          const typeStr = c.is_reefer ? `LẠNH ${c.set_temp_celsius ?? -18}°C` : (c.is_hazardous ? 'NGUY HIỂM' : 'KHÔ');
+          const slotStr = c.slot_id ? c.slot_id : 'CHƯA XẾP BÃI';
+          opt.textContent = `${c.container_no} [${c.iso_type} | ${(c.weight_kg/1000).toFixed(1)}T | ${typeStr}] · Vị trí: ${slotStr}`;
           select.appendChild(opt);
         });
 
@@ -257,11 +273,18 @@
       }
 
       try {
-        const res = await fetch('/api/v1/yard/atomic-move', {
+        const currentCont = containersCache[containerNo];
+        const isFirstAssign = currentCont && !currentCont.slot_id;
+        const endpoint = isFirstAssign
+          ? `/api/v1/yard/containers/${encodeURIComponent(containerNo)}/assign-slot`
+          : '/api/v1/yard/atomic-move';
+
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({
             container_no: containerNo,
+            slot_id: targetSlot,
             target_slot_id: targetSlot,
             operator: operator
           })
@@ -270,17 +293,19 @@
 
         if (res.ok) {
           box.classList.add('bg-emerald-500/20', 'border', 'border-emerald-500', 'text-emerald-300');
-          box.innerHTML = '<b>✓ DI CHUYỂN THÀNH CÔNG:</b> ' + data.message;
+          const warnText = (data.warnings && data.warnings.length) ? `<div class="mt-1 text-amber-300">⚠ ${data.warnings.join(' | ')}</div>` : '';
+          box.innerHTML = '<b>✓ ' + (isFirstAssign ? 'GÁN VỊ TRÍ' : 'DI CHUYỂN') + ' THÀNH CÔNG:</b> ' + data.message + warnText;
           document.getElementById('move-target-slot').value = '';
           selectedTargetSlot = null;
           await loadContainers(containerNo);
           loadBlock(currentBlock);
-          alert('[DI CHUYỂN THÀNH CÔNG]\n\n' + data.message);
+          loadAlerts();
+          alert('[THÀNH CÔNG]\n\n' + data.message);
         } else {
           box.classList.add('bg-rose-500/20', 'border', 'border-rose-500', 'text-rose-300');
-          box.innerHTML = '<b>✗ VI PHẠM QUY CHUẨN XẾP BÃI (' + res.status + '):</b> ' + data.message;
-          alert('⚠️ [CẢNH BÁO VI PHẠM AN TOÀN BÃI - ' + (data.code || 'ERR') + ']\n\n' + data.message);
-          loadYardKPIs();
+          box.innerHTML = '<b>✗ VI PHẠM / XUNG ĐỘT (' + res.status + '):</b> ' + data.message;
+          alert('⚠️ [CẢNH BÁO AN TOÀN BÃI - ' + (data.code || 'ERR') + ']\n\n' + data.message);
+          loadAlerts();
         }
       } catch (err) {
         box.classList.add('bg-rose-500/20', 'border', 'border-rose-500', 'text-rose-300');
@@ -446,8 +471,54 @@
       }
     }
 
+    async function loadBlockCapacity() {
+      try {
+        const res = await fetch('/api/v1/yard/blocks');
+        const payload = await res.json();
+        const blocks = payload.data || [];
+        const wrap = document.getElementById('block-capacity-list');
+        if (!wrap) return;
+        wrap.innerHTML = blocks.map(b => {
+          const pct = b.capacity > 0 ? Math.round((b.occupied / b.capacity) * 100) : 0;
+          const colorCls = pct >= 85 ? 'border-amber-500/60 bg-amber-950/30 text-amber-300' : 'border-slate-700 bg-slate-950/70 text-slate-300';
+          return `<div class="p-1.5 rounded border ${colorCls}">
+            <div class="font-bold text-white">Block ${b.block_code}</div>
+            <div>${b.occupied}/${b.capacity} ô (${pct}%)</div>
+          </div>`;
+        }).join('');
+      } catch (err) {
+        console.error('Lỗi tải sức chứa block:', err);
+      }
+    }
+
     async function loadAlerts() {
       await loadYardKPIs();
+      await loadBlockCapacity();
+      try {
+        const res = await fetch('/api/v1/yard/alerts');
+        const alerts = await res.json();
+        const box = document.getElementById('yard-alerts-list');
+        if (!box) return;
+        if (!Array.isArray(alerts) || alerts.length === 0) {
+          box.innerHTML = '<div class="text-emerald-400/80 italic">✓ Không có cảnh báo vi phạm bãi.</div>';
+          return;
+        }
+        box.innerHTML = alerts.slice(0, 6).map(a => {
+          const isCrit = a.severity === 'CRITICAL';
+          const cls = isCrit
+            ? 'border-rose-500/40 bg-rose-950/30 text-rose-200'
+            : 'border-amber-500/40 bg-amber-950/30 text-amber-200';
+          return `<div class="p-2 rounded border ${cls}">
+            <div class="flex justify-between font-bold text-[10px]">
+              <span>${a.severity} · ${a.code}</span>
+              <span class="text-slate-400">${a.slot_id || ''}</span>
+            </div>
+            <div class="mt-0.5 text-[11px] leading-snug">${a.message}</div>
+          </div>`;
+        }).join('');
+      } catch (err) {
+        console.error('Lỗi tải cảnh báo bãi:', err);
+      }
     }
 
     async function testValidMove() {
@@ -718,7 +789,7 @@
     window.onload = () => {
       loadContainers();
       loadBlock('A');
-      loadYardKPIs();
+      loadAlerts();
     };
   </script>
 

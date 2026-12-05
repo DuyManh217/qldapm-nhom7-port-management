@@ -9,7 +9,8 @@ from flask import Blueprint, request, jsonify, render_template
 from datetime import datetime
 import os
 import time
-from db import get_db, init_db, seed_data
+import uuid
+from db import get_db, init_db, seed_data, PostgresConnectionWrapper
 from auth_utils import jwt_required, role_required, get_actor_username
 
 yard_container_bp = Blueprint('yard_container', __name__)
@@ -23,15 +24,22 @@ SLOT_LOCKS = {}
 #                   kiểm tra nâng hạ không bị đè, quy tắc trọng lực, nặng dưới nhẹ trên,
 #                   cách ly an toàn hàng nguy hiểm IMDG và ổ cắm container lạnh Reefer.
 # ------------------------------------------------------------------------------
-def evaluate_stacking_rules(container_data, target_slot_id):
+def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
     old_slot_id = container_data.get("slot_id")
 
     # 1. Container cannot move to its current slot
     if target_slot_id == old_slot_id:
         return False, f"Container {container_data.get('container_no')} hiện đã đang ở ô {target_slot_id} rồi!"
 
-    conn = get_db()
+    owns_conn = conn is None
+    if owns_conn:
+        conn = get_db()
     cur = conn.cursor()
+
+    def _finish(ok, msg):
+        if owns_conn:
+            conn.close()
+        return ok, msg
 
     # 2. Check if the container is blocked by a container above it at current location
     if old_slot_id:
@@ -40,8 +48,7 @@ def evaluate_stacking_rules(container_data, target_slot_id):
         cur.execute("SELECT status, container_no FROM tbl_yard_slots WHERE slot_id = ?;", (above_old_id,))
         above_slot = cur.fetchone()
         if above_slot and above_slot["status"] == "OCCUPIED":
-            conn.close()
-            return False, f"Vi phạm bốc dỡ: Container {container_data.get('container_no')} đang bị container ở tầng trên ({above_old_id}) đè lên! Phải đảo chuyển container phía trên trước khi nâng container này."
+            return _finish(False, f"Vi phạm bốc dỡ: Container {container_data.get('container_no')} đang bị container ở tầng trên ({above_old_id}) đè lên! Phải đảo chuyển container phía trên trước khi nâng container này.")
 
     block, bay, row, tier = target_slot_id.split("-")
     bay, row, tier = int(bay), int(row), int(tier)
@@ -49,25 +56,21 @@ def evaluate_stacking_rules(container_data, target_slot_id):
     cur.execute("SELECT * FROM tbl_yard_slots WHERE slot_id = ?;", (target_slot_id,))
     slot = cur.fetchone()
     if not slot:
-        conn.close()
-        return False, "Ô bãi không tồn tại trong hệ thống."
+        return _finish(False, "Ô bãi không tồn tại trong hệ thống.")
     if slot["status"] == "OCCUPIED":
-        conn.close()
-        return False, f"Ô bãi {target_slot_id} hiện đang có container chiếm giữ."
+        return _finish(False, f"Ô bãi {target_slot_id} hiện đang có container chiếm giữ.")
 
     # 3. Ground support & Heavy on light rule
     if tier > 1:
         below_id = f"{block}-{bay:02d}-{row:02d}-{tier-1}"
         # Cannot stack on its own position
         if below_id == old_slot_id:
-            conn.close()
-            return False, f"Vi phạm trọng lực: Không thể xếp container đè lên vị trí của chính nó! Ô bên dưới ({below_id}) sẽ bị trống khi cẩu nhấc container này lên."
-        
+            return _finish(False, f"Vi phạm trọng lực: Không thể xếp container đè lên vị trí của chính nó! Ô bên dưới ({below_id}) sẽ bị trống khi cẩu nhấc container này lên.")
+
         cur.execute("SELECT status, container_no FROM tbl_yard_slots WHERE slot_id = ?;", (below_id,))
         below_slot = cur.fetchone()
         if not below_slot or below_slot["status"] != "OCCUPIED" or below_slot["container_no"] == container_data.get("container_no"):
-            conn.close()
-            return False, f"Vi phạm trọng lực: Ô bên dưới ({below_id}) chưa có container đỡ!"
+            return _finish(False, f"Vi phạm trọng lực: Ô bên dưới ({below_id}) chưa có container đỡ!")
 
         cur.execute("SELECT * FROM tbl_containers WHERE container_no = ?;", (below_slot["container_no"],))
         below_cont = cur.fetchone()
@@ -78,24 +81,20 @@ def evaluate_stacking_rules(container_data, target_slot_id):
             is_upper_40 = ("40" in upper_iso or "45" in upper_iso)
             is_below_20 = ("20" in below_iso)
             if is_upper_40 and is_below_20:
-                conn.close()
-                return False, f"Vi phạm kết cấu chịu lực: Không thể xếp container 40ft ({upper_iso}) đè lên container 20ft ({below_iso}) tại {below_id} vì bị hẫng 2 đầu chịu lực!"
+                return _finish(False, f"Vi phạm kết cấu chịu lực: Không thể xếp container 40ft ({upper_iso}) đè lên container 20ft ({below_iso}) tại {below_id} vì bị hẫng 2 đầu chịu lực!")
 
             # 3.2. Weight hierarchy (Heavy on light)
             below_w = below_cont["weight_kg"] or 20000.0
             upper_w = container_data.get("weight_kg", 20000.0)
             if upper_w > below_w * 1.1:
-                conn.close()
-                return False, f"Vi phạm nguyên tắc xếp bãi: Container nặng ({upper_w}kg) không được đặt lên container nhẹ ({below_w}kg) tại {below_id}."
+                return _finish(False, f"Vi phạm nguyên tắc xếp bãi: Container nặng ({upper_w}kg) không được đặt lên container nhẹ ({below_w}kg) tại {below_id}.")
 
     # 4. Reefer rule
     if container_data.get("is_reefer"):
         if not slot["is_reefer_plug"]:
-            conn.close()
-            return False, f"Vi phạm thiết bị: Ô {target_slot_id} không có ổ cắm điện 3 pha 380V cho container lạnh!"
+            return _finish(False, f"Vi phạm thiết bị: Ô {target_slot_id} không có ổ cắm điện 3 pha 380V cho container lạnh!")
         if tier > 3:
-            conn.close()
-            return False, f"Vi phạm an toàn lao động: Container lạnh không được xếp quá Tầng 3 (hiện tại Tầng {tier}) để thợ điện cắm rút an toàn."
+            return _finish(False, f"Vi phạm an toàn lao động: Container lạnh không được xếp quá Tầng 3 (hiện tại Tầng {tier}) để thợ điện cắm rút an toàn.")
 
     # 5. Hazardous IMDG rule
     if container_data.get("is_hazardous"):
@@ -113,11 +112,34 @@ def evaluate_stacking_rules(container_data, target_slot_id):
                         s = cur.fetchone()
                         if s and s["status"] == "OCCUPIED" and s["container_no"] != container_data.get("container_no"):
                             if s["is_reefer"]:
-                                conn.close()
-                                return False, f"Vi phạm hàng nguy hiểm: Hàng IMDG tại {target_slot_id} cách ly dưới 2 Bay so với container lạnh/dễ cháy tại {chk_id}."
+                                return _finish(False, f"Vi phạm hàng nguy hiểm: Hàng IMDG tại {target_slot_id} cách ly dưới 2 Bay so với container lạnh/dễ cháy tại {chk_id}.")
 
-    conn.close()
-    return True, "Hợp lệ, thỏa mãn toàn bộ quy chuẩn xếp bãi."
+    return _finish(True, "Hợp lệ, thỏa mãn toàn bộ quy chuẩn xếp bãi.")
+
+
+def _get_block_capacity(cur, block_code):
+    cur.execute("SELECT COUNT(*) FROM tbl_yard_slots WHERE block = ?;", (block_code,))
+    total = cur.fetchone()[0] or 0
+    cur.execute("SELECT COUNT(*) FROM tbl_yard_slots WHERE block = ? AND status = 'OCCUPIED';", (block_code,))
+    occupied = cur.fetchone()[0] or 0
+    available = max(0, total - occupied)
+    utilization_pct = round((occupied / total) * 100, 1) if total > 0 else 0.0
+    return {
+        "block": block_code,
+        "total": total,
+        "occupied": occupied,
+        "available": available,
+        "utilization_pct": utilization_pct,
+    }
+
+
+def _record_yard_alert(cur, severity, code, container_no, slot_id, message):
+    alert_id = f"ALT-{uuid.uuid4().hex[:8].upper()}"
+    cur.execute("""
+    INSERT INTO tbl_yard_alerts (alert_id, severity, code, container_no, slot_id, message, timestamp)
+    VALUES (?,?,?,?,?,?,?);
+    """, (alert_id, severity, code, container_no, slot_id, message, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+    return alert_id
 
 # --- REST APIS FOR YARD & CONTAINER ---
 
@@ -223,7 +245,16 @@ def create_container():
         return jsonify({"code": "ERR_INVALID_WEIGHT", "message": "Trọng lượng container phải là số hợp lệ!"}), 400
 
     is_reefer = bool(data.get("is_reefer", False))
-    set_temp = float(data.get("set_temp_celsius", -18.0)) if is_reefer else None
+    set_temp = None
+    if is_reefer:
+        try:
+            set_temp = float(data.get("set_temp_celsius", -18.0))
+            if set_temp < -35.0 or set_temp > 25.0:
+                conn.close()
+                return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải nằm trong khoảng -35°C đến +25°C!"}), 400
+        except (ValueError, TypeError):
+            conn.close()
+            return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải là số hợp lệ!"}), 400
     is_hazardous = bool(data.get("is_hazardous", False))
     imdg_class = data.get("imdg_class") if is_hazardous else None
 
@@ -309,11 +340,41 @@ def update_container(container_no):
 
     if "is_reefer" in data:
         cont["is_reefer"] = 1 if bool(data["is_reefer"]) else 0
-        cont["set_temp_celsius"] = float(data.get("set_temp_celsius", -18.0)) if cont["is_reefer"] else None
+        if cont["is_reefer"]:
+            try:
+                t_val = float(data.get("set_temp_celsius", cont.get("set_temp_celsius") if cont.get("set_temp_celsius") is not None else -18.0))
+                if t_val < -35.0 or t_val > 25.0:
+                    conn.close()
+                    return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải nằm trong khoảng -35°C đến +25°C!"}), 400
+                cont["set_temp_celsius"] = t_val
+            except (ValueError, TypeError):
+                conn.close()
+                return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải là số hợp lệ!"}), 400
+        else:
+            cont["set_temp_celsius"] = None
+    elif cont.get("is_reefer") and "set_temp_celsius" in data:
+        try:
+            t_val = float(data["set_temp_celsius"])
+            if t_val < -35.0 or t_val > 25.0:
+                conn.close()
+                return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải nằm trong khoảng -35°C đến +25°C!"}), 400
+            cont["set_temp_celsius"] = t_val
+        except (ValueError, TypeError):
+            conn.close()
+            return jsonify({"code": "ERR_INVALID_REEFER_TEMP", "message": "Nhiệt độ cài đặt Reefer phải là số hợp lệ!"}), 400
 
     if "is_hazardous" in data:
         cont["is_hazardous"] = 1 if bool(data["is_hazardous"]) else 0
         cont["imdg_class"] = data.get("imdg_class") if cont["is_hazardous"] else None
+
+    warnings = []
+    if cont["is_reefer"] and cont.get("slot_id"):
+        cur.execute("SELECT is_reefer_plug, tier FROM tbl_yard_slots WHERE slot_id = ?;", (cont["slot_id"],))
+        cur_slot = cur.fetchone()
+        if cur_slot and (not cur_slot["is_reefer_plug"] or int(cur_slot["tier"]) > 3):
+            warn_msg = f"Cảnh báo Reefer: Container lạnh {container_no} đang ở ô {cont['slot_id']} không đáp ứng ổ cắm 3 pha hoặc vượt Tầng 3, cần đảo chuyển ngay."
+            _record_yard_alert(cur, "WARNING", "ALERT_REEFER_PLUG_MISMATCH", container_no, cont["slot_id"], warn_msg)
+            warnings.append(warn_msg)
 
     cur.execute("""
     UPDATE tbl_containers SET iso_type = ?, weight_kg = ?, is_reefer = ?, set_temp_celsius = ?, is_hazardous = ?, imdg_class = ?
@@ -328,6 +389,7 @@ def update_container(container_no):
     return jsonify({
         "code": "SUCCESS",
         "message": f"Cập nhật thông tin container {container_no} thành công!",
+        "warnings": warnings,
         "data": cont
     })
 
@@ -436,6 +498,121 @@ def get_yard_kpi():
 # Mục đích sử dụng: Thực hiện di dời container nguyên tử (Atomic Movement / Shifting) kèm khóa phân tán (Distributed Lock)
 #                   và kiểm tra vi phạm quy chuẩn xếp bãi, tự động ghi nhận cảnh báo nếu vi phạm (hỗ trợ YC-09, YC-10, YC-11).
 # ------------------------------------------------------------------------------
+def _execute_slot_transfer(container_no, target_slot_id, operator, mode="move", simulate_failure=False):
+    """Thực thi gán/di chuyển container trong transaction với row-level lock (FOR UPDATE) trên PostgreSQL."""
+    conn = get_db()
+    cur = conn.cursor()
+    is_pg = isinstance(conn, PostgresConnectionWrapper)
+    for_update = " FOR UPDATE" if is_pg else ""
+
+    try:
+        # 1. Khóa dòng container cần di chuyển
+        cur.execute(f"SELECT * FROM tbl_containers WHERE container_no = ?{for_update};", (container_no,))
+        cont_row = cur.fetchone()
+        if not cont_row:
+            conn.rollback()
+            conn.close()
+            return jsonify({"code": "ERR_CONTAINER_NOT_FOUND", "message": f"Không tìm thấy container {container_no}"}), 404
+
+        cont = dict(cont_row)
+        cont["is_reefer"] = bool(cont["is_reefer"])
+        cont["is_hazardous"] = bool(cont["is_hazardous"])
+        old_slot_id = cont.get("slot_id")
+
+        # 2. Khóa các ô bãi liên quan theo thứ tự slot_id tăng dần để tránh deadlock
+        slot_ids_to_lock = sorted({s for s in [old_slot_id, target_slot_id] if s})
+        locked_slots = {}
+        for sid in slot_ids_to_lock:
+            cur.execute(f"SELECT * FROM tbl_yard_slots WHERE slot_id = ?{for_update};", (sid,))
+            row_s = cur.fetchone()
+            if row_s:
+                locked_slots[sid] = dict(row_s)
+
+        target_slot = locked_slots.get(target_slot_id)
+        if not target_slot:
+            conn.rollback()
+            conn.close()
+            return jsonify({"code": "ERR_SLOT_NOT_FOUND", "message": f"Không tìm thấy ô bãi {target_slot_id}"}), 404
+
+        # 3. Kiểm tra xung đột khóa (cả in-memory SLOT_LOCKS và DB locked_by)
+        current_lock = SLOT_LOCKS.get(target_slot_id) or target_slot.get("locked_by")
+        if current_lock and current_lock != operator:
+            conn.rollback()
+            conn.close()
+            return jsonify({
+                "code": "ERR_SLOT_LOCK_CONFLICT",
+                "message": f"Xung đột tranh chấp (409 Conflict): Ô {target_slot_id} đang bị khóa phân tán bởi {current_lock}! Thao tác của {operator} bị từ chối để bảo vệ toàn vẹn dữ liệu."
+            }), 409
+
+        # 4. Kiểm tra sức chứa block đích trước khi xếp nếu container từ block khác chuyển sang
+        target_block = target_slot["block"]
+        old_block = old_slot_id.split("-")[0] if old_slot_id else None
+        block_cap_before = _get_block_capacity(cur, target_block)
+        if old_block != target_block and block_cap_before["available"] <= 0:
+            conn.rollback()
+            _record_yard_alert(cur, "CRITICAL", "ALERT_BLOCK_CAPACITY_FULL", container_no, target_slot_id,
+                               f"Block {target_block} đã đầy 100% ({block_cap_before['occupied']}/{block_cap_before['total']} ô).")
+            conn.commit()
+            conn.close()
+            return jsonify({
+                "code": "ERR_BLOCK_CAPACITY_FULL",
+                "message": f"Block {target_block} đã hết sức chứa ({block_cap_before['occupied']}/{block_cap_before['total']} ô)."
+            }), 422
+
+        # 5. Kiểm tra quy chuẩn xếp bãi (Reefer, trọng lực, bị đè, kích cỡ, IMDG) trên cùng transaction
+        is_valid, rule_msg = evaluate_stacking_rules(cont, target_slot_id, conn=conn)
+        if not is_valid:
+            conn.rollback()
+            _record_yard_alert(cur, "CRITICAL", "ALERT_STACKING_RULE_VIOLATION", container_no, target_slot_id, rule_msg)
+            conn.commit()
+            conn.close()
+            return jsonify({"code": "ERR_STACKING_RULE_VIOLATION", "message": rule_msg}), 422
+
+        # 6. Thực hiện cập nhật nguyên tử (Atomic Move / Assign)
+        if old_slot_id:
+            cur.execute("UPDATE tbl_yard_slots SET status = 'AVAILABLE', container_no = NULL, locked_by = NULL WHERE slot_id = ?;", (old_slot_id,))
+
+        if simulate_failure:
+            raise RuntimeError("Simulated mid-transaction failure during atomic slot transfer")
+
+        cur.execute("UPDATE tbl_yard_slots SET status = 'OCCUPIED', container_no = ?, locked_by = NULL WHERE slot_id = ?;", (container_no, target_slot_id))
+        cur.execute("UPDATE tbl_containers SET slot_id = ? WHERE container_no = ?;", (target_slot_id, container_no))
+
+        block_cap_after = _get_block_capacity(cur, target_block)
+        warnings = []
+        if block_cap_after["utilization_pct"] >= 85.0:
+            cap_warn = f"Cảnh báo sức chứa: Block {target_block} đạt {block_cap_after['utilization_pct']}% ({block_cap_after['occupied']}/{block_cap_after['total']} ô)."
+            _record_yard_alert(cur, "WARNING", "ALERT_BLOCK_HIGH_UTILIZATION", container_no, target_slot_id, cap_warn)
+            warnings.append(cap_warn)
+
+        conn.commit()
+        conn.close()
+
+        SLOT_LOCKS.pop(target_slot_id, None)
+
+        action_msg = (
+            f"Gán vị trí ô {target_slot_id} cho container {container_no} thành công!"
+            if mode == "assign"
+            else f"Đảo chuyển container {container_no} thành công sang ô {target_slot_id} (Atomic Commit)"
+        )
+        return jsonify({
+            "code": "SUCCESS",
+            "message": action_msg,
+            "old_slot_id": old_slot_id,
+            "new_slot_id": target_slot_id,
+            "block_capacity": block_cap_after,
+            "warnings": warnings,
+            "lock_mode": "POSTGRES_ROW_LOCK_FOR_UPDATE" if is_pg else "SQLITE_TRANSACTION"
+        }), 200
+    except Exception as exc:
+        conn.rollback()
+        conn.close()
+        return jsonify({
+            "code": "ERR_ATOMIC_MOVE_ROLLBACK",
+            "message": f"Giao dịch di chuyển container {container_no} đã được rollback do lỗi: {str(exc)}"
+        }), 500
+
+
 @yard_container_bp.route("/api/v1/yard/atomic-move", methods=["POST"])
 @yard_container_bp.route("/api/v1/yard/containers/shift", methods=["POST"])
 @yard_container_bp.route("/api/v1/yard/shifting/execute", methods=["POST"])
@@ -444,69 +621,14 @@ def get_yard_kpi():
 @role_required("ROLE_OPERATOR", "ROLE_DISPATCHER", "ROLE_ADMIN")
 def atomic_yard_movement():
     data = request.get_json(silent=True) or {}
-    container_no = data.get("container_no")
+    container_no = str(data.get("container_no", "")).strip().upper()
     target_slot_id = data.get("target_slot_id") or data.get("target_slot")
     if not target_slot_id and data.get("target_block_code"):
         target_slot_id = f"{data.get('target_block_code')}-{int(data.get('target_bay', 1)):02d}-{int(data.get('target_row', 1)):02d}-{int(data.get('target_tier', 1))}"
-    operator = data.get("operator", "RTG-01")
+    target_slot_id = str(target_slot_id or "").strip().upper()
+    operator = data.get("operator") or get_actor_username() or "RTG-01"
+    return _execute_slot_transfer(container_no, target_slot_id, operator, mode="move")
 
-    conn = get_db()
-    cur = conn.cursor()
-
-    cur.execute("SELECT * FROM tbl_containers WHERE container_no = ?;", (container_no,))
-    cont_row = cur.fetchone()
-    if not cont_row:
-        conn.close()
-        return jsonify({"code": "ERR_CONTAINER_NOT_FOUND", "message": f"Không tìm thấy container {container_no}"}), 404
-
-    cur.execute("SELECT * FROM tbl_yard_slots WHERE slot_id = ?;", (target_slot_id,))
-    target_slot = cur.fetchone()
-    if not target_slot:
-        conn.close()
-        return jsonify({"code": "ERR_SLOT_NOT_FOUND", "message": f"Không tìm thấy ô bãi {target_slot_id}"}), 404
-
-    # Real Distributed Lock Check
-    current_lock = SLOT_LOCKS.get(target_slot_id)
-    if current_lock and current_lock != operator:
-        conn.close()
-        return jsonify({
-            "code": "ERR_SLOT_LOCK_CONFLICT",
-            "message": f"Xung đột tranh chấp (409 Conflict): Ô {target_slot_id} đang bị khóa phân tán bởi {current_lock}! Thao tác của {operator} bị từ chối để bảo vệ toàn vẹn dữ liệu."
-        }), 409
-
-    cont = dict(cont_row)
-    cont["is_reefer"] = bool(cont["is_reefer"])
-    cont["is_hazardous"] = bool(cont["is_hazardous"])
-
-    is_valid, rule_msg = evaluate_stacking_rules(cont, target_slot_id)
-    if not is_valid:
-        alert_id = f"ALT-{int(time.time()*1000)%1000000:06d}"
-        cur.execute("""
-        INSERT INTO tbl_yard_alerts (alert_id, severity, code, container_no, slot_id, message, timestamp)
-        VALUES (?,?,?,?,?,?,?);
-        """, (alert_id, "CRITICAL", "ALERT_STACKING_RULE_VIOLATION", container_no, target_slot_id, rule_msg, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
-        conn.commit()
-        conn.close()
-        return jsonify({"code": "ERR_STACKING_RULE_VIOLATION", "message": rule_msg}), 422
-
-    # Perform Atomic Move inside database transaction
-    old_slot_id = cont.get("slot_id")
-    if old_slot_id:
-        cur.execute("UPDATE tbl_yard_slots SET status = 'AVAILABLE', container_no = NULL, locked_by = NULL WHERE slot_id = ?;", (old_slot_id,))
-
-    cur.execute("UPDATE tbl_yard_slots SET status = 'OCCUPIED', container_no = ?, locked_by = NULL WHERE slot_id = ?;", (container_no, target_slot_id))
-    cur.execute("UPDATE tbl_containers SET slot_id = ? WHERE container_no = ?;", (target_slot_id, container_no))
-    
-    conn.commit()
-    conn.close()
-
-    # Release lock if any
-    SLOT_LOCKS.pop(target_slot_id, None)
-
-    return jsonify({
-        "code": "SUCCESS", "message": f"Đảo chuyển container {container_no} thành công sang ô {target_slot_id} (Atomic Commit)",
-        "old_slot_id": old_slot_id, "new_slot_id": target_slot_id
-    })
 
 # ------------------------------------------------------------------------------
 # Function: assign_container_slot
@@ -521,47 +643,9 @@ def assign_container_slot(container_no):
     target_slot_id = data.get("slot_id") or data.get("target_slot_id") or data.get("target_slot")
     if not target_slot_id and data.get("target_block_code"):
         target_slot_id = f"{data.get('target_block_code')}-{int(data.get('target_bay', 1)):02d}-{int(data.get('target_row', 1)):02d}-{int(data.get('target_tier', 1))}"
-    operator = data.get("operator", "RTG-01")
-
-    conn = get_db()
-    cur = conn.cursor()
-
-    cur.execute("SELECT * FROM tbl_containers WHERE container_no = ?;", (container_no,))
-    cont_row = cur.fetchone()
-    if not cont_row:
-        conn.close()
-        return jsonify({"code": "ERR_CONTAINER_NOT_FOUND", "message": f"Không tìm thấy container {container_no}"}), 404
-
-    cur.execute("SELECT * FROM tbl_yard_slots WHERE slot_id = ?;", (target_slot_id,))
-    target_slot = cur.fetchone()
-    if not target_slot:
-        conn.close()
-        return jsonify({"code": "ERR_SLOT_NOT_FOUND", "message": f"Không tìm thấy ô bãi {target_slot_id}"}), 404
-
-    cont = dict(cont_row)
-    cont["is_reefer"] = bool(cont["is_reefer"])
-    cont["is_hazardous"] = bool(cont["is_hazardous"])
-
-    is_valid, rule_msg = evaluate_stacking_rules(cont, target_slot_id)
-    if not is_valid:
-        conn.close()
-        return jsonify({"code": "ERR_STACKING_RULE_VIOLATION", "message": rule_msg}), 422
-
-    old_slot_id = cont.get("slot_id")
-    if old_slot_id:
-        cur.execute("UPDATE tbl_yard_slots SET status = 'AVAILABLE', container_no = NULL, locked_by = NULL WHERE slot_id = ?;", (old_slot_id,))
-
-    cur.execute("UPDATE tbl_yard_slots SET status = 'OCCUPIED', container_no = ?, locked_by = NULL WHERE slot_id = ?;", (container_no, target_slot_id))
-    cur.execute("UPDATE tbl_containers SET slot_id = ? WHERE container_no = ?;", (target_slot_id, container_no))
-    conn.commit()
-    conn.close()
-
-    return jsonify({
-        "code": "SUCCESS",
-        "message": f"Gán vị trí ô {target_slot_id} cho container {container_no} thành công!",
-        "old_slot_id": old_slot_id,
-        "new_slot_id": target_slot_id
-    }), 200
+    target_slot_id = str(target_slot_id or "").strip().upper()
+    operator = data.get("operator") or get_actor_username() or "RTG-01"
+    return _execute_slot_transfer(container_no.strip().upper(), target_slot_id, operator, mode="assign")
 
 # --- REAL RACE CONDITION CONCURRENCY SIMULATION ENDPOINT ---
 
