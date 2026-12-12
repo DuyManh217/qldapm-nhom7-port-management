@@ -26,7 +26,6 @@ auth_bp = Blueprint("auth_bp", __name__)
 # Mục đích sử dụng: Ghi vết kiểm toán an ninh bất biến (Immutable Audit Trail) vào bảng spms_audit_logs mỗi khi có hành vi đăng nhập, đổi mật khẩu, sửa dữ liệu hoặc quản trị tài khoản
 # ------------------------------------------------------------------------------
 def record_audit(user_id: str, username: str, action: str, resource: str, status: str, details: str = ""):
-    """Ghi nhận bản ghi nhật ký kiểm toán vào CSDL."""
     try:
         conn = db.get_db()
         cur = conn.cursor()
@@ -53,12 +52,10 @@ def record_audit(user_id: str, username: str, action: str, resource: str, status
 
 # ------------------------------------------------------------------------------
 # Function: login
-# Endpoint: POST /api/v1/auth/login
 # Mục đích sử dụng: Tiếp nhận thông tin đăng nhập, xác minh mật khẩu băm, tự động khóa sau 5 lần nhập sai, cấp mã JWT Access Token và Refresh Token cho người dùng
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/login", methods=["POST"])
 def login():
-    """Đăng nhập người dùng, kiểm tra tài khoản và sinh JWT token."""
     data = request.get_json(silent=True) or {}
     username = data.get("username", "").strip()
     password = data.get("password", "")
@@ -189,12 +186,10 @@ def login():
 
 # ------------------------------------------------------------------------------
 # Function: refresh_token
-# Endpoint: POST /api/v1/auth/refresh
 # Mục đích sử dụng: Tiếp nhận Refresh Token hợp lệ từ client để cấp mới Access Token mà không yêu cầu người dùng phải đăng nhập lại
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/refresh", methods=["POST"])
 def refresh_token():
-    """Làm mới Access Token khi hết hạn bằng Refresh Token hợp lệ."""
     data = request.get_json(silent=True) or {}
     rt = data.get("refresh_token", "").strip()
 
@@ -265,13 +260,11 @@ def refresh_token():
 
 # ------------------------------------------------------------------------------
 # Function: logout
-# Endpoint: POST /api/v1/auth/logout
 # Mục đích sử dụng: Thu hồi toàn bộ Refresh Token của người dùng trong CSDL và ghi nhận nhật ký kiểm toán Đăng xuất an toàn
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/logout", methods=["POST"])
 @jwt_required()
 def logout():
-    """Đăng xuất người dùng và thu hồi toàn bộ token phiên làm việc."""
     user = g.current_user
     uid = user.get("user_id") or user.get("sub")
     uname = user.get("username") or user.get("sub")
@@ -291,13 +284,11 @@ def logout():
 
 # ------------------------------------------------------------------------------
 # Function: get_me
-# Endpoint: GET /api/v1/auth/me
 # Mục đích sử dụng: Trả về thông tin cá nhân, chức vụ, phòng ban và ma trận quyền hạn chi tiết của người dùng đang đăng nhập
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/me", methods=["GET"])
 @jwt_required()
 def get_me():
-    """Lấy thông tin hồ sơ và danh sách quyền của người dùng hiện tại."""
     user = g.current_user
     uid = user.get("user_id") or user.get("sub")
     conn = db.get_db()
@@ -327,14 +318,12 @@ def get_me():
 
 # ------------------------------------------------------------------------------
 # Function: list_users
-# Endpoint: GET /api/v1/auth/users
 # Mục đích sử dụng: Dành riêng cho Quản trị viên (ROLE_ADMIN / PORT_ADMIN) truy xuất danh sách toàn bộ người dùng và vai trò trong hệ thống SPMS
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/users", methods=["GET"])
 @jwt_required()
 @role_required("ROLE_ADMIN", "PORT_ADMIN")
 def list_users():
-    """Lấy danh sách tất cả người dùng trong hệ thống (Quyền Admin)."""
     conn = db.get_db()
     cur = conn.cursor()
     cur.execute("""
@@ -358,14 +347,12 @@ def list_users():
 
 # ------------------------------------------------------------------------------
 # Function: create_user
-# Endpoint: POST /api/v1/auth/users
 # Mục đích sử dụng: Dành cho Quản trị viên tạo tài khoản cán bộ/nhân viên mới, tự động băm mật khẩu PBKDF2, gán vai trò và lưu vết kiểm toán USER_CREATE
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/users", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_ADMIN", "PORT_ADMIN")
 def create_user():
-    """Tạo người dùng mới và phân vai trò hệ thống."""
     data = request.get_json(silent=True) or {}
     username = data.get("username", "").strip()
     password = data.get("password", "").strip()
@@ -429,13 +416,11 @@ def create_user():
 
 # ------------------------------------------------------------------------------
 # Function: get_user_by_id
-# Endpoint: GET /api/v1/auth/users/<user_id>
 # Mục đích sử dụng: Truy vấn thông tin chi tiết một tài khoản người dùng theo mã định danh user_id
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/users/<user_id>", methods=["GET"])
 @jwt_required()
 def get_user_by_id(user_id):
-    """Lấy chi tiết một tài khoản người dùng theo user_id (chỉ Admin hoặc chính chủ)."""
     current_user = getattr(g, "current_user", None) or {}
     user_roles = current_user.get("roles", [])
     if "PORT_ADMIN" not in user_roles and "ROLE_ADMIN" not in user_roles and current_user.get("user_id") != user_id:
@@ -470,14 +455,12 @@ def get_user_by_id(user_id):
 
 # ------------------------------------------------------------------------------
 # Function: update_user
-# Endpoint: PUT /api/v1/auth/users/<user_id>
 # Mục đích sử dụng: Dành cho Quản trị viên cập nhật thông tin nhân viên, phòng ban, phân lại vai trò hoặc khóa/mở khóa tài khoản
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/users/<user_id>", methods=["PUT"])
 @jwt_required()
 @role_required("ROLE_ADMIN", "PORT_ADMIN")
 def update_user(user_id):
-    """Cập nhật thông tin tài khoản người dùng."""
     data = request.get_json(silent=True) or {}
     conn = db.get_db()
     cur = conn.cursor()
@@ -520,14 +503,12 @@ def update_user(user_id):
 
 # ------------------------------------------------------------------------------
 # Function: delete_user
-# Endpoint: DELETE /api/v1/auth/users/<user_id>
 # Mục đích sử dụng: Dành cho Quản trị viên xóa tài khoản người dùng khỏi hệ thống và lưu vết kiểm toán USER_DELETE
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/users/<user_id>", methods=["DELETE"])
 @jwt_required()
 @role_required("ROLE_ADMIN", "PORT_ADMIN")
 def delete_user(user_id):
-    """Xóa tài khoản người dùng."""
     conn = db.get_db()
     cur = conn.cursor()
     cur.execute("SELECT username FROM spms_users WHERE user_id = ?", (user_id,))
@@ -552,13 +533,11 @@ def delete_user(user_id):
 
 # ------------------------------------------------------------------------------
 # Function: list_roles
-# Endpoint: GET /api/v1/auth/roles
 # Mục đích sử dụng: Trả về danh mục toàn bộ các vai trò nghiệp vụ cảng biển được định nghĩa trong hệ thống SPMS
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/roles", methods=["GET"])
 @jwt_required()
 def list_roles():
-    """Lấy danh sách các vai trò nghiệp vụ hệ thống."""
     conn = db.get_db()
     cur = conn.cursor()
     cur.execute("SELECT * FROM spms_roles ORDER BY role_id ASC")
@@ -573,14 +552,12 @@ def list_roles():
 
 # ------------------------------------------------------------------------------
 # Function: list_audit_logs
-# Endpoint: GET /api/v1/auth/audit-logs
 # Mục đích sử dụng: Dành cho Quản trị viên truy vấn vết kiểm toán (Audit Trail) với bộ lọc đa tiêu chí: loại hành động, người thực hiện, trạng thái và giới hạn bản ghi
 # ------------------------------------------------------------------------------
 @auth_bp.route("/api/v1/auth/audit-logs", methods=["GET"])
 @jwt_required()
 @role_required("ROLE_ADMIN", "PORT_ADMIN")
 def list_audit_logs():
-    """Truy vấn nhật ký kiểm toán hệ thống có lọc theo tiêu chí."""
     limit = request.args.get("limit", 50, type=int)
     action_filter = request.args.get("action", "").strip()
     status_filter = request.args.get("status", "").strip()

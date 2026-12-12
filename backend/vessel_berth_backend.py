@@ -31,13 +31,8 @@ vessel_berth_bp = Blueprint("vessel_berth", __name__)
 # ------------------------------------------------------------------------------
 # Function: parse_dt
 # Mục đích sử dụng: Phân tích chuỗi thời gian linh hoạt (hỗ trợ nhiều định dạng ISO, YYYY-MM-DD HH:MM).
-# Tham số đầu vào: dt_str (str - Chuỗi thời gian cần phân tích)
-# Giá trị trả về: datetime hoặc None (Đối tượng datetime đã chuẩn hóa)
 # ------------------------------------------------------------------------------
 def parse_dt(dt_str):
-    """
-    Mục đích: Phân tích chuỗi thời gian linh hoạt (hỗ trợ nhiều định dạng ISO, YYYY-MM-DD HH:MM).
-    """
     if not dt_str:
         return None
     cleaned = str(dt_str).strip().replace("T", " ")
@@ -52,14 +47,8 @@ def parse_dt(dt_str):
 # ------------------------------------------------------------------------------
 # Function: check_berth_collision
 # Mục đích sử dụng: Kiểm tra xung đột không gian (chiều dài cầu bến) và thời gian (giờ cập/rời) giữa các lượt tàu theo ma trận 2D Spatio-Temporal.
-# Tham số đầu vào: berth_id (str), start_meter (float), end_meter (float), start_time_str (str), end_time_str (str), buffer_meters (float), exclude_call_id (str, tùy chọn)
-# Giá trị trả về: tuple[bool, str] (True kèm thông báo lỗi nếu xung đột, ngược lại False)
 # ------------------------------------------------------------------------------
 def check_berth_collision(berth_id, start_meter, end_meter, start_time_str, end_time_str, buffer_meters=0.0, exclude_call_id=None):
-    """
-    Mục đích: Kiểm tra xung đột không gian (chiều dài cầu bến) và thời gian (giờ cập/rời) 
-              giữa các lượt tàu theo ma trận 2D Spatio-Temporal, ngăn chặn đâm va cầu bến.
-    """
     req_start_m = float(start_meter) - buffer_meters
     req_end_m = float(end_meter) + buffer_meters
     t_start = parse_dt(start_time_str)
@@ -114,14 +103,8 @@ def check_berth_collision(berth_id, start_meter, end_meter, start_time_str, end_
 # ------------------------------------------------------------------------------
 # Function: add_audit_entry
 # Mục đích sử dụng: Ghi log vết kiểm toán bất biến (Immutable Audit Trail) phục vụ bảo mật và truy vết trách nhiệm SoD theo chuẩn ISO 27001.
-# Tham số đầu vào: entity_type (str), entity_id (str), action (str), performed_by (str), change_summary (str), previous_state (Any, tùy chọn), new_state (Any, tùy chọn)
-# Giá trị trả về: Không (None)
 # ------------------------------------------------------------------------------
 def add_audit_entry(entity_type, entity_id, action, performed_by, change_summary, previous_state=None, new_state=None):
-    """
-    Mục đích: Ghi log vết kiểm toán bất biến (Immutable Audit Trail) phục vụ bảo mật,
-              truy vết trách nhiệm SoD (Segregation of Duties) theo chuẩn ISO 27001 (WF-VB-08).
-    """
     try:
         conn = get_db()
         cur = conn.cursor()
@@ -150,18 +133,12 @@ def add_audit_entry(entity_type, entity_id, action, performed_by, change_summary
 # ------------------------------------------------------------------------------
 # Function: get_vessels
 # Mục đích sử dụng: Lấy danh sách hồ sơ tàu biển, hỗ trợ tìm kiếm đa tiêu chí (IMO, MMSI, tên tàu) và lọc theo trạng thái hoạt động.
-# Tham số đầu vào: Không (Đọc query params q, status từ request.args)
-# Giá trị trả về: tuple[Response, int] (JSON danh sách hồ sơ tàu kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/vessels", methods=["GET"])
 @vessel_berth_bp.route("/api/v1/vessels", methods=["GET"])
 @vessel_berth_bp.route("/vessels", methods=["GET"])
 @jwt_required()
 def get_vessels():
-    """
-    Mục đích: Lấy danh sách hồ sơ tàu biển, hỗ trợ tìm kiếm đa tiêu chí (IMO, MMSI, tên tàu)
-              và bộ lọc trạng thái hoạt động (ACTIVE, INACTIVE, BLACKLISTED) phục vụ màn hình WF-VB-01.
-    """
     search = request.args.get("search", "").strip()
     status = request.args.get("status", "").strip()
 
@@ -197,17 +174,11 @@ def get_vessels():
 # ------------------------------------------------------------------------------
 # Function: check_duplicate_vessel
 # Mục đích sử dụng: Kiểm tra trùng lặp IMO (7 chữ số) và MMSI (9 chữ số) trước khi thêm mới hoặc cập nhật hồ sơ tàu.
-# Tham số đầu vào: Không (Đọc query params imo, mmsi, exclude_imo từ request.args)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả kiểm tra trùng lặp kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/vessels/check-duplicate", methods=["GET"])
 @vessel_berth_bp.route("/vessels/check-duplicate", methods=["GET"])
 @jwt_required()
 def check_duplicate_vessel():
-    """
-    Mục đích: Kiểm tra trùng lặp IMO (chuẩn 7 chữ số) và MMSI (9 chữ số) trước khi thêm mới hoặc sửa,
-              ngăn chặn tạo dữ liệu rác hoặc trùng thực thể tàu trong hệ thống.
-    """
     imo = request.args.get("imo", "").strip()
     mmsi = request.args.get("mmsi", "").strip()
     exclude_imo = request.args.get("exclude_imo", "").strip()
@@ -258,8 +229,6 @@ def check_duplicate_vessel():
 # ------------------------------------------------------------------------------
 # Function: add_vessel
 # Mục đích sử dụng: Thêm mới hồ sơ kỹ thuật tàu biển vào CSDL SPMS kèm kiểm tra hợp lệ LOA, mớn nước, DWT, TEU và ghi nhận audit log.
-# Tham số đầu vào: Không (Đọc JSON thông tin tàu từ request body)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả tạo mới hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/vessels", methods=["POST"])
 @vessel_berth_bp.route("/api/v1/vessels", methods=["POST"])
@@ -267,10 +236,6 @@ def check_duplicate_vessel():
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def add_vessel():
-    """
-    Mục đích: Thêm mới hồ sơ kỹ thuật tàu biển vào CSDL SPMS kèm kiểm tra tính hợp lệ
-              về chiều dài LOA, mớn nước, trọng tải DWT, sức chở TEU và ghi nhận audit log.
-    """
     data = request.get_json(silent=True) or {}
     imo = str(data.get("imo", "")).strip()
 
@@ -381,8 +346,6 @@ def add_vessel():
 # ------------------------------------------------------------------------------
 # Function: update_vessel
 # Mục đích sử dụng: Cập nhật thông số kỹ thuật của hồ sơ tàu biển, hỗ trợ cơ chế khóa mớn nước và bảo vệ an toàn luồng lạch.
-# Tham số đầu vào: imo (str - Mã IMO 7 chữ số của tàu cần cập nhật)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả cập nhật hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/vessels/<imo>", methods=["PUT"])
 @vessel_berth_bp.route("/api/v1/vessels/<imo>", methods=["PUT"])
@@ -390,10 +353,6 @@ def add_vessel():
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def update_vessel(imo):
-    """
-    Mục đích: Cập nhật thông số kỹ thuật của hồ sơ tàu biển, hỗ trợ cơ chế khóa mớn nước
-              và bảo vệ an toàn luồng lạch theo chuẩn IMO và Lloyd's Register.
-    """
     imo = str(imo).strip()
     data = request.get_json(silent=True) or {}
     conn = get_db()
@@ -502,8 +461,6 @@ def update_vessel(imo):
 # ------------------------------------------------------------------------------
 # Function: delete_vessel
 # Mục đích sử dụng: Xóa hồ sơ tàu biển khỏi hệ thống (chỉ cho phép xóa khi tàu không có lượt cập cảng đang hoạt động).
-# Tham số đầu vào: imo (str - Mã IMO của tàu cần xóa)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận xóa hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/vessels/<imo>", methods=["DELETE"])
 @vessel_berth_bp.route("/api/v1/vessels/<imo>", methods=["DELETE"])
@@ -511,9 +468,6 @@ def update_vessel(imo):
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def delete_vessel(imo):
-    """
-    Mục đích: Xóa hồ sơ tàu biển (chỉ được xóa khi tàu không có chuyến cập cảng đang hoạt động).
-    """
     imo = str(imo).strip()
     conn = get_db()
     cur = conn.cursor()
@@ -559,18 +513,12 @@ def delete_vessel(imo):
 # ------------------------------------------------------------------------------
 # Function: get_berths
 # Mục đích sử dụng: Lấy danh sách phân đoạn cầu bến (B1 đến B6) kèm tọa độ mét bến và độ sâu luồng hàng hải phục vụ trực quan hóa 2D Gantt.
-# Tham số đầu vào: Không
-# Giá trị trả về: tuple[Response, int] (JSON danh sách cầu bến kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berths", methods=["GET"])
 @vessel_berth_bp.route("/api/v1/berths", methods=["GET"])
 @vessel_berth_bp.route("/berths", methods=["GET"])
 @jwt_required()
 def get_berths():
-    """
-    Mục đích: Lấy danh sách phân đoạn cầu bến (B1 đến B6) kèm tọa độ mét bến, độ sâu luồng hàng hải,
-              phục vụ trực quan hóa 2D Gantt Spatio-Temporal trên màn hình WF-VB-02 và WF-VB-03.
-    """
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT * FROM tbl_berths ORDER BY start_meter ASC")
@@ -593,17 +541,12 @@ def get_berths():
 # ------------------------------------------------------------------------------
 # Function: get_port_calls
 # Mục đích sử dụng: Lấy danh sách các lượt tàu cập bến, hỗ trợ lọc theo cầu bến (berth_id) và trạng thái (status).
-# Tham số đầu vào: Không (Đọc query params berth_id, status từ request.args)
-# Giá trị trả về: tuple[Response, int] (JSON danh sách lượt tàu kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls", methods=["GET"])
 @vessel_berth_bp.route("/api/v1/port-calls", methods=["GET"])
 @vessel_berth_bp.route("/port-calls", methods=["GET"])
 @jwt_required()
 def get_port_calls():
-    """
-    Mục đích: Lấy danh sách các lượt tàu cập bến, hỗ trợ lọc theo bến (berth_id) và trạng thái (status).
-    """
     berth_id = request.args.get("berth_id", "").strip()
     status = request.args.get("status", "").strip()
 
@@ -645,8 +588,6 @@ def get_port_calls():
 # ------------------------------------------------------------------------------
 # Function: create_port_call
 # Mục đích sử dụng: Đăng ký và lập kế hoạch lượt tàu cập bến mới kèm kiểm tra độ sâu cầu bến, giới hạn vật lý và chống xung đột 2D Gantt.
-# Tham số đầu vào: Không (Đọc JSON thông tin lượt tàu từ request body)
-# Giá trị trả về: tuple[Response, int] (JSON thông tin lượt tàu mới tạo hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls", methods=["POST"])
 @vessel_berth_bp.route("/api/v1/port-calls", methods=["POST"])
@@ -654,11 +595,6 @@ def get_port_calls():
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def create_port_call():
-    """
-    Mục đích: Tiếp nhận và xác thực yêu cầu đăng ký lượt cập cảng (Port Call Registration),
-              tính toán không gian start_meter -> end_meter = start_meter + LOA,
-              kiểm tra mớn nước (draft) và va chạm không gian - thời gian 2D Spatio-Temporal.
-    """
     data = request.get_json(silent=True) or {}
     imo = str(data.get("imo", "")).strip()
 
@@ -836,8 +772,6 @@ def create_port_call():
 # ------------------------------------------------------------------------------
 # Function: delete_port_call
 # Mục đích sử dụng: Xóa lượt tàu cập bến khỏi kế hoạch khi hủy chuyến hoặc dọn dữ liệu không còn hiệu lực.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận xóa hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>", methods=["DELETE"])
 @vessel_berth_bp.route("/api/v1/port-calls/<call_id>", methods=["DELETE"])
@@ -845,9 +779,6 @@ def create_port_call():
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def delete_port_call(call_id):
-    """
-    Mục đích: Hủy chuyến hoặc giải phóng cầu bến cho tàu rời cảng theo mã chuyến (call_id).
-    """
     call_id = str(call_id).strip()
     conn = get_db()
     cur = conn.cursor()
@@ -882,8 +813,6 @@ def delete_port_call(call_id):
 # ------------------------------------------------------------------------------
 # Function: update_port_call_status
 # Mục đích sử dụng: Cập nhật trạng thái vòng đời hoặc điều chỉnh tọa độ/thời gian cập bến (hỗ trợ kéo thả Gantt kèm kiểm tra va chạm).
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả cập nhật hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/status", methods=["PUT", "POST"])
 @vessel_berth_bp.route("/api/v1/port-calls/<call_id>/status", methods=["PUT", "POST"])
@@ -891,9 +820,6 @@ def delete_port_call(call_id):
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def update_port_call_status(call_id):
-    """
-    Mục đích: Cập nhật trạng thái lượt tàu trong chu trình khai thác (PLANNED, CONFIRMED, APPROVED, MOORED, OPERATING, DISRUPTION, DEPARTED, CLOSED).
-    """
     call_id = str(call_id).strip()
     data = request.get_json(silent=True) or {}
     new_status = str(data.get("status") or "").strip().upper()
@@ -961,18 +887,12 @@ def update_port_call_status(call_id):
 # ------------------------------------------------------------------------------
 # Function: cancel_port_call
 # Mục đích sử dụng: Hủy bỏ một lượt tàu cập bến và chuyển trạng thái sang CANCELLED kèm ghi nhận audit log.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận hủy lượt tàu kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/cancel", methods=["POST"])
 @vessel_berth_bp.route("/port-calls/<call_id>/cancel", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def cancel_port_call(call_id):
-    """
-    Mục đích: Hủy lượt tàu (Cancel Port Call) có ghi nhận lý do thay đổi/hủy chuyến,
-              giải phóng cầu bến an toàn phục vụ phân bổ lượt tàu khác.
-    """
     data = request.json or {}
     reason = data.get("reason", "Hãng tàu yêu cầu hủy chuyến")
 
@@ -993,16 +913,11 @@ def cancel_port_call(call_id):
 # ------------------------------------------------------------------------------
 # Function: get_berth_plan_version
 # Mục đích sử dụng: Truy xuất danh sách các phiên bản kế hoạch cầu bến (Draft, Pending Approval, Approved, Published).
-# Tham số đầu vào: Không
-# Giá trị trả về: tuple[Response, int] (JSON danh sách phiên bản kế hoạch kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/version", methods=["GET"])
 @vessel_berth_bp.route("/berth-plans/version", methods=["GET"])
 @jwt_required()
 def get_berth_plan_version():
-    """
-    Mục đích: Lấy thông tin phiên bản kế hoạch cầu bến hiện hành (Draft, Pending Approval, hay Published).
-    """
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT * FROM tbl_berth_plan_versions ORDER BY version_id DESC")
@@ -1014,11 +929,8 @@ def get_berth_plan_version():
 # ------------------------------------------------------------------------------
 # Function: _evaluate_berth_constraints
 # Mục đích sử dụng: Đánh giá 4 ràng buộc vật lý và an toàn cầu bến (mớn nước, đệm cách ly, tầm với cẩu bờ, cửa sổ luồng) trên dữ liệu port call.
-# Tham số đầu vào: cur (Cursor - Con trỏ CSDL đang mở)
-# Giá trị trả về: list[dict] (Danh sách các cảnh báo vi phạm ràng buộc phát hiện được)
 # ------------------------------------------------------------------------------
 def _evaluate_berth_constraints(cur):
-    """Kiểm tra 4 ràng buộc vật lý & an toàn cầu bến từ dữ liệu port call đang hoạt động."""
     cur.execute("""
         SELECT pc.*, v.loa, v.max_draft, b.depth_draft AS depth, b.name AS berth_name
         FROM tbl_port_calls pc
@@ -1064,8 +976,6 @@ def _evaluate_berth_constraints(cur):
 # ------------------------------------------------------------------------------
 # Function: validate_berth_plans
 # Mục đích sử dụng: Kiểm tra tự động 4 ràng buộc vật lý và an toàn cầu bến theo chuẩn Doc 100 cho màn hình điều phối WF-VB-03.
-# Tham số đầu vào: Không
-# Giá trị trả về: tuple[Response, int] (JSON danh sách vi phạm và trạng thái hợp lệ kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/validate", methods=["POST"])
 @vessel_berth_bp.route("/api/v1/berth-plans/validate", methods=["POST"])
@@ -1073,13 +983,6 @@ def _evaluate_berth_constraints(cur):
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def validate_berth_plans():
-    """
-    Mục đích: Kiểm tra tự động 4 ràng buộc vật lý & an toàn theo chuẩn Doc 100 (WF-VB-03):
-              1. Ràng buộc Mớn nước an toàn (Tide & Draft Buffer >= 0.5m)
-              2. Đệm cách ly an toàn giữa 2 tàu liên tiếp (Berth Separation Buffer >= 15m)
-              3. Giới hạn tầm với cẩu bờ (Crane Reach Limit)
-              4. Cửa sổ luồng hàng hải (Maritime Tide / Daylight Navigation Window)
-    """
     conn = get_db()
     cur = conn.cursor()
     is_valid, violations = _evaluate_berth_constraints(cur)
@@ -1097,14 +1000,11 @@ def validate_berth_plans():
 # ------------------------------------------------------------------------------
 # Function: get_berth_plan_drafts
 # Mục đích sử dụng: Lấy danh sách các bản nháp kế hoạch cầu bến (Draft) và phiên bản chờ duyệt đang lưu trong hệ thống.
-# Tham số đầu vào: Không
-# Giá trị trả về: tuple[Response, int] (JSON danh sách bản nháp kế hoạch kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/drafts", methods=["GET"])
 @vessel_berth_bp.route("/berth-plans/drafts", methods=["GET"])
 @jwt_required()
 def get_berth_plan_drafts():
-    """Lấy danh sách các phiên bản kế hoạch cầu bến (ưu tiên bản nháp & chờ duyệt)."""
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT * FROM tbl_berth_plan_versions ORDER BY updated_at DESC, version_id DESC")
@@ -1116,14 +1016,11 @@ def get_berth_plan_drafts():
 # ------------------------------------------------------------------------------
 # Function: get_berth_plan_version_detail
 # Mục đích sử dụng: Lấy thông tin chi tiết một phiên bản kế hoạch cầu bến theo version_id kèm dữ liệu phân bổ đính kèm.
-# Tham số đầu vào: version_id (str - Mã phiên bản kế hoạch cầu bến)
-# Giá trị trả về: tuple[Response, int] (JSON chi tiết phiên bản kế hoạch hoặc lỗi 404)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/version/<version_id>", methods=["GET"])
 @vessel_berth_bp.route("/berth-plans/version/<version_id>", methods=["GET"])
 @jwt_required()
 def get_berth_plan_version_detail(version_id):
-    """Lấy chi tiết một phiên bản kế hoạch cầu bến kèm danh sách port call hiện hành."""
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT * FROM tbl_berth_plan_versions WHERE version_id = ?", (version_id,))
@@ -1142,15 +1039,12 @@ def get_berth_plan_version_detail(version_id):
 # ------------------------------------------------------------------------------
 # Function: save_berth_plan_draft
 # Mục đích sử dụng: Lưu mới hoặc cập nhật bản nháp kế hoạch cầu bến (Draft) trước khi gửi thẩm định.
-# Tham số đầu vào: Không (Đọc JSON nội dung bản nháp từ request body)
-# Giá trị trả về: tuple[Response, int] (JSON thông tin bản nháp đã lưu kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/draft", methods=["POST"])
 @vessel_berth_bp.route("/berth-plans/draft", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def save_berth_plan_draft():
-    """Lưu hoặc cập nhật bản nháp kế hoạch cầu bến thật vào DB, kiểm tra xung đột."""
     data = request.get_json(silent=True) or {}
     actor = get_actor_username()
     version_id = str(data.get("version_id") or "").strip()
@@ -1244,15 +1138,12 @@ def save_berth_plan_draft():
 # ------------------------------------------------------------------------------
 # Function: submit_berth_plan
 # Mục đích sử dụng: Gửi bản nháp kế hoạch cầu bến sang trạng thái chờ phê duyệt (PENDING_APPROVAL) để áp dụng quy trình SoD.
-# Tham số đầu vào: Không (Đọc JSON version_id từ request body)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận gửi duyệt hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/submit", methods=["POST"])
 @vessel_berth_bp.route("/berth-plans/submit", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def submit_berth_plan():
-    """Trình duyệt bản nháp kế hoạch bến (DRAFT/REJECTED -> PENDING_APPROVAL)."""
     data = request.get_json(silent=True) or {}
     version_id = str(data.get("version_id") or "").strip()
     if not version_id:
@@ -1303,8 +1194,6 @@ def submit_berth_plan():
 # ------------------------------------------------------------------------------
 # Function: ai_optimize_berth
 # Mục đích sử dụng: Chạy thuật toán tối ưu hóa xếp bến AI nhằm đề xuất phương án phân bổ cầu bến tối ưu và giảm thiểu xung đột.
-# Tham số đầu vào: Không (Đọc JSON tham số tối ưu hóa từ request body nếu có)
-# Giá trị trả về: tuple[Response, int] (JSON phương án xếp bến đề xuất kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/ai-optimize", methods=["POST"])
 @vessel_berth_bp.route("/api/v1/ai/optimize-berth", methods=["POST"])
@@ -1312,10 +1201,6 @@ def submit_berth_plan():
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def ai_optimize_berth():
-    """
-    Mục đích: Mô phỏng động cơ AI giải bài toán phân bổ cầu bến (BAP - Berth Allocation Problem)
-              bằng giải thuật di truyền mô phỏng (Heuristic GA v2.6), tối ưu hóa thời gian chờ và lượng phát thải.
-    """
     conn = get_db()
     cur = conn.cursor()
     cur.execute("""
@@ -1394,19 +1279,12 @@ def ai_optimize_berth():
 # ------------------------------------------------------------------------------
 # Function: approve_berth_plan
 # Mục đích sử dụng: Phê duyệt hoặc từ chối phiên bản kế hoạch cầu bến đang chờ duyệt, thực thi kiểm soát tách bạch trách nhiệm SoD.
-# Tham số đầu vào: Không (Đọc JSON version_id, decision, notes từ request body)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả phê duyệt hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/approve", methods=["POST"])
 @vessel_berth_bp.route("/berth-plans/approve", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_APPROVER", "ROLE_ADMIN")
 def approve_berth_plan():
-    """
-    Mục đích: Phê duyệt kế hoạch bến tuân thủ nguyên tắc phân tách quyền hạn SoD (Segregation of Duties).
-              Người phê duyệt (ACT_PA - Trưởng phòng Điều độ) phải khác người lập kế hoạch (ACT_BP).
-              Nếu từ chối (REJECT), bắt buộc phải nhập lý do thay đổi (changeReason).
-    """
     data = request.json or {}
     version_id = data.get("version_id", "V.14")
     action = data.get("action", "APPROVE")  # APPROVE hoặc REJECT
@@ -1458,18 +1336,12 @@ def approve_berth_plan():
 # ------------------------------------------------------------------------------
 # Function: publish_berth_plan
 # Mục đích sử dụng: Công bố chính thức phiên bản kế hoạch cầu bến đã được phê duyệt (PUBLISHED) để các bộ phận liên quan thực thi.
-# Tham số đầu vào: Không (Đọc JSON version_id từ request body)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận công bố kế hoạch hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/berth-plans/publish", methods=["POST"])
 @vessel_berth_bp.route("/berth-plans/publish", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_APPROVER", "ROLE_ADMIN")
 def publish_berth_plan():
-    """
-    Mục đích: Công bố chính thức và khóa phiên bản kế hoạch bến (Publish & Lock Plan - WF-VB-04).
-              Đồng bộ dữ liệu sang TOS Navis N4, Cổng thông tin hãng tàu ePort, và Trạm hoa tiêu.
-    """
     data = request.json or {}
     version_id = data.get("version_id", "V.13")
     publisher = get_actor_username()
@@ -1517,17 +1389,11 @@ def publish_berth_plan():
 # ------------------------------------------------------------------------------
 # Function: get_port_call_milestones
 # Mục đích sử dụng: Lấy danh sách chuỗi mốc sự kiện khai thác (Pilot On Board, First Line, All Fast, Sailed) của một lượt tàu.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu)
-# Giá trị trả về: tuple[Response, int] (JSON danh sách mốc sự kiện kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/milestones", methods=["GET"])
 @vessel_berth_bp.route("/port-calls/<call_id>/milestones", methods=["GET"])
 @jwt_required()
 def get_port_call_milestones(call_id):
-    """
-    Mục đích: Lấy toàn bộ mốc sự kiện hàng hải tiêu chuẩn (POB, First Line, All Fast, Gangway Down, Commenced, Completed, Cast Off)
-              của một lượt tàu phục vụ bảng đối chiếu và điều phối luồng lạch.
-    """
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT * FROM tbl_port_call_milestones WHERE call_id = ? ORDER BY milestone_id ASC", (call_id,))
@@ -1539,18 +1405,12 @@ def get_port_call_milestones(call_id):
 # ------------------------------------------------------------------------------
 # Function: update_port_call_milestone
 # Mục đích sử dụng: Cập nhật thời gian thực tế hoặc trạng thái hoàn thành cho một mốc sự kiện của lượt tàu.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu), milestone_code (str - Mã mốc sự kiện)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận cập nhật mốc sự kiện hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/milestones/<milestone_code>", methods=["PUT"])
 @vessel_berth_bp.route("/port-calls/<call_id>/milestones/<milestone_code>", methods=["PUT"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def update_port_call_milestone(call_id, milestone_code):
-    """
-    Mục đích: Cập nhật giờ xác nhận (Confirmed Time) hoặc giờ thực tế (Actual Time) cho mốc sự kiện hàng hải,
-              đồng bộ trạng thái lượt tàu khi tàu đã All Fast hoặc Cast Off.
-    """
     data = request.json or {}
     conn = get_db()
     cur = conn.cursor()
@@ -1585,16 +1445,11 @@ def update_port_call_milestone(call_id, milestone_code):
 # ------------------------------------------------------------------------------
 # Function: get_nautical_services
 # Mục đích sử dụng: Lấy danh sách các dịch vụ hàng hải (Hoa tiêu, Tàu lai, Buộc/Cởi dây) của một lượt tàu.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu)
-# Giá trị trả về: tuple[Response, int] (JSON danh sách dịch vụ hàng hải kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/nautical-services", methods=["GET"])
 @vessel_berth_bp.route("/port-calls/<call_id>/nautical-services", methods=["GET"])
 @jwt_required()
 def get_nautical_services(call_id):
-    """
-    Mục đích: Lấy danh sách 3 nhóm dịch vụ hàng hải cốt lõi: Hoa tiêu (Pilot), Tàu lai (Tugboat), và Buộc dây (Mooring).
-    """
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT * FROM tbl_nautical_services WHERE call_id = ? ORDER BY service_id ASC", (call_id,))
@@ -1606,17 +1461,12 @@ def get_nautical_services(call_id):
 # ------------------------------------------------------------------------------
 # Function: update_nautical_service
 # Mục đích sử dụng: Cập nhật trạng thái hoặc thông tin thực hiện của một dịch vụ hàng hải cho lượt tàu.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu), service_id (str - Mã dịch vụ hàng hải)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận cập nhật dịch vụ hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/nautical-services/<int:service_id>", methods=["PUT"])
 @vessel_berth_bp.route("/port-calls/<call_id>/nautical-services/<int:service_id>", methods=["PUT"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def update_nautical_service(call_id, service_id):
-    """
-    Mục đích: Cập nhật trạng thái xác nhận dịch vụ hàng hải (CONFIRMED, REQUESTED, IN_PROGRESS, COMPLETED).
-    """
     data = request.json or {}
     conn = get_db()
     cur = conn.cursor()
@@ -1654,16 +1504,11 @@ def update_nautical_service(call_id, service_id):
 # ------------------------------------------------------------------------------
 # Function: get_readiness_checklist
 # Mục đích sử dụng: Lấy danh sách mục kiểm tra sẵn sàng làm hàng (Readiness Checklist) của một lượt tàu.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu)
-# Giá trị trả về: tuple[Response, int] (JSON danh sách checklist kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/readiness-checklist", methods=["GET"])
 @vessel_berth_bp.route("/port-calls/<call_id>/readiness-checklist", methods=["GET"])
 @jwt_required()
 def get_readiness_checklist(call_id):
-    """
-    Mục đích: Lấy danh sách 5 bước kiểm tra sẵn sàng cập bến (Readiness Checklist) của lượt tàu.
-    """
     call_id = str(call_id).strip()
     conn = get_db()
     cur = conn.cursor()
@@ -1681,17 +1526,12 @@ def get_readiness_checklist(call_id):
 # ------------------------------------------------------------------------------
 # Function: update_readiness_checklist
 # Mục đích sử dụng: Cập nhật trạng thái kiểm tra và ghi chú cho một hạng mục trong Readiness Checklist.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu), item_id (str - Mã hạng mục checklist)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận cập nhật checklist hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/readiness-checklist/<int:item_id>", methods=["PUT"])
 @vessel_berth_bp.route("/port-calls/<call_id>/readiness-checklist/<int:item_id>", methods=["PUT"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def update_readiness_checklist(call_id, item_id):
-    """
-    Mục đích: Cập nhật trạng thái kiểm tra sẵn sàng cập bến 5 bước (Readiness Checklist: PASS / PENDING / REJECTED).
-    """
     data = request.json or {}
     conn = get_db()
     cur = conn.cursor()
@@ -1720,16 +1560,11 @@ def update_readiness_checklist(call_id, item_id):
 # ------------------------------------------------------------------------------
 # Function: get_crane_operations
 # Mục đích sử dụng: Lấy danh sách phân bổ và trạng thái hoạt động của các cẩu bờ (Quay Cranes) theo lượt tàu.
-# Tham số đầu vào: Không (Đọc query param call_id từ request.args nếu có)
-# Giá trị trả về: tuple[Response, int] (JSON danh sách hoạt động cẩu bờ kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/crane-operations", methods=["GET", "POST"])
 @vessel_berth_bp.route("/crane-operations", methods=["GET", "POST"])
 @jwt_required()
 def get_crane_operations():
-    """
-    Mục đích: Lấy dữ liệu hoặc phân bổ mới cẩu bờ (Quay Cranes QC-01 đến QC-08).
-    """
     if request.method == "POST":
         return add_crane_assignment()
 
@@ -1757,18 +1592,12 @@ def get_crane_operations():
 # ------------------------------------------------------------------------------
 # Function: crane_alert_action
 # Mục đích sử dụng: Tiếp nhận hành động xử lý cảnh báo sự cố gián đoạn cẩu bờ (Acknowledge, Escalate, hoặc Điều phối cẩu thay thế).
-# Tham số đầu vào: Không (Đọc JSON alert_id, action, notes từ request body)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả xử lý cảnh báo kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/crane-operations/alert-action", methods=["POST"])
 @vessel_berth_bp.route("/crane-operations/alert-action", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def crane_alert_action():
-    """
-    Mục đích: Tiếp nhận hành động xử lý cảnh báo sự cố gián đoạn (Disruption Alert ALT-092 cẩu dừng hoạt động, delay ETD)
-              với các lựa chọn: Xác nhận đã biết (Acknowledge), Báo cáo leo thang (Escalate), hoặc Điều phối cẩu thay thế.
-    """
     data = request.json or {}
     alert_id = data.get("alert_id", "ALT-092")
     action_type = data.get("action_type", "ACKNOWLEDGE")  # ACKNOWLEDGE, ESCALATE, REASSIGN, RESET
@@ -1827,18 +1656,12 @@ def crane_alert_action():
 # ------------------------------------------------------------------------------
 # Function: update_crane_status
 # Mục đích sử dụng: Cập nhật trạng thái hoạt động của cẩu bờ (WORKING, PAUSED, MAINTENANCE, STANDBY) và năng suất moves/giờ.
-# Tham số đầu vào: crane_id (str - Mã định danh cẩu bờ)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả cập nhật trạng thái cẩu kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/crane-operations/<crane_id>/status", methods=["PUT", "POST"])
 @vessel_berth_bp.route("/crane-operations/<crane_id>/status", methods=["PUT", "POST"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def update_crane_status(crane_id):
-    """
-    Mục đích: Cập nhật trạng thái hoạt động của cẩu bờ (WORKING, PAUSED, MAINTENANCE, STANDBY)
-              và tự động điều chỉnh năng suất moves/giờ tương ứng.
-    """
     crane_id = str(crane_id).strip().upper()
     data = request.get_json(silent=True) or {}
     new_status = str(data.get("status") or "").strip().upper()
@@ -1911,15 +1734,10 @@ def update_crane_status(crane_id):
 # ------------------------------------------------------------------------------
 # Function: add_crane_assignment
 # Mục đích sử dụng: Phân bổ thêm cẩu bờ mới phục vụ xếp dỡ hầm tàu cho một lượt tàu cụ thể.
-# Tham số đầu vào: Không (Đọc JSON thông tin phân bổ cẩu từ request body)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả phân bổ cẩu hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def add_crane_assignment():
-    """
-    Mục đích: Phân bổ thêm cẩu bờ mới phục vụ xếp dỡ hầm tàu cho một lượt tàu cụ thể.
-    """
     data = request.get_json(silent=True) or {}
     call_id = str(data.get("call_id") or "").strip()
     crane_id = str(data.get("crane_id") or "").strip().upper()
@@ -1996,17 +1814,12 @@ def add_crane_assignment():
 # ------------------------------------------------------------------------------
 # Function: delete_crane_assignment
 # Mục đích sử dụng: Xóa hoặc giải phóng một phân bổ cẩu bờ khi kết thúc hoặc hủy lệnh phân bổ.
-# Tham số đầu vào: assignment_id (int - Mã định danh bản ghi phân bổ cẩu)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận giải phóng cẩu hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/crane-operations/<int:assignment_id>", methods=["DELETE"])
 @vessel_berth_bp.route("/crane-operations/<int:assignment_id>", methods=["DELETE"])
 @jwt_required()
 @role_required("ROLE_DISPATCHER", "ROLE_ADMIN")
 def delete_crane_assignment(assignment_id):
-    """
-    Mục đích: Xóa/giải phóng một phân bổ cẩu bờ khi kết thúc hoặc hủy lệnh phân bổ.
-    """
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT ca.*, pc.vessel_name FROM tbl_crane_assignments ca JOIN tbl_port_calls pc ON ca.call_id = pc.call_id WHERE ca.assignment_id = ?", (assignment_id,))
@@ -2037,18 +1850,12 @@ def delete_crane_assignment(assignment_id):
 # ------------------------------------------------------------------------------
 # Function: reconcile_close_port_call
 # Mục đích sử dụng: Đối soát hoàn tất lượt tàu, chốt chuỗi mốc sự kiện All Fast -> ATD, kiểm tra tổng moves và đóng lượt tàu (CLOSED).
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu cần đóng)
-# Giá trị trả về: tuple[Response, int] (JSON kết quả đối soát và đóng lượt tàu kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/reconcile-close", methods=["POST"])
 @vessel_berth_bp.route("/port-calls/<call_id>/reconcile-close", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_APPROVER", "ROLE_ADMIN")
 def reconcile_close_port_call(call_id):
-    """
-    Mục đích: Đối soát hoàn tất lượt tàu (Port Call Reconciliation & Closure), chốt chuỗi mốc sự kiện
-              All Fast -> ATD, kiểm tra tổng moves hoàn thành và chuyển trạng thái sang CLOSED để đẩy qua Module Billing.
-    """
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT * FROM tbl_port_calls WHERE call_id = ?", (call_id,))
@@ -2103,18 +1910,12 @@ def reconcile_close_port_call(call_id):
 # ------------------------------------------------------------------------------
 # Function: reopen_port_call
 # Mục đích sử dụng: Mở lại lượt tàu đã đóng (Reopen Port Call) kèm lý do hồi tố và ghi nhận vào vết kiểm toán.
-# Tham số đầu vào: call_id (str - Mã định danh lượt tàu cần mở lại)
-# Giá trị trả về: tuple[Response, int] (JSON xác nhận mở lại lượt tàu hoặc lỗi kèm HTTP status code)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/port-calls/<call_id>/reopen", methods=["POST"])
 @vessel_berth_bp.route("/port-calls/<call_id>/reopen", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_APPROVER", "ROLE_ADMIN")
 def reopen_port_call(call_id):
-    """
-    Mục đích: Mở lại lượt tàu đã đóng (Reopen Port Call), yêu cầu nhập lý do hồi tố (Retroactive Change Reason)
-              và ghi nhận vào vết kiểm toán phục vụ thanh tra.
-    """
     data = request.json or {}
     change_reason = data.get("change_reason", "").strip()
     if not change_reason:
@@ -2142,21 +1943,12 @@ def reopen_port_call(call_id):
 # ------------------------------------------------------------------------------
 # Function: get_vessel_kpis
 # Mục đích sử dụng: Tính toán và trả về các chỉ số hiệu suất khai thác cầu bến cốt lõi (Turnaround Time, Waiting Time, Crane Productivity, Berth Utilization).
-# Tham số đầu vào: Không
-# Giá trị trả về: tuple[Response, int] (JSON các chỉ số KPI tàu & cầu bến kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/kpis", methods=["GET"])
 @vessel_berth_bp.route("/api/v1/vessel/kpi", methods=["GET"])
 @vessel_berth_bp.route("/kpis", methods=["GET"])
 @jwt_required()
 def get_vessel_kpis():
-    """
-    Mục đích: Trích xuất các chỉ số hiệu suất khai thác cảng cốt lõi (Vessel & Berth KPIs):
-              1. Thời gian quay vòng tàu trung bình (Average Turnaround Time: 14.2h)
-              2. Thời gian chờ cầu bến trung bình (Average Berth Waiting Time: 0.8h)
-              3. Năng suất khai thác cầu bến cẩu bờ (Quay Crane Moves/hour: 28.5)
-              4. Hệ số sử dụng chiều dài cầu bến (Berth Occupancy / Utilization: 68.4%)
-    """
     conn = get_db()
     cur = conn.cursor()
     cur.execute("SELECT MAX(end_meter) FROM tbl_berths;")
@@ -2209,8 +2001,6 @@ def get_vessel_kpis():
 # ------------------------------------------------------------------------------
 # Function: get_vessel_audit_entries
 # Mục đích sử dụng: Truy vấn nhật ký kiểm toán bất biến (Immutable Audit Trail) cho phân hệ Tàu & Cầu bến với bộ lọc theo đối tượng.
-# Tham số đầu vào: Không (Đọc query params entity_type, entity_id, limit từ request.args)
-# Giá trị trả về: tuple[Response, int] (JSON danh sách bản ghi kiểm toán kèm HTTP 200)
 # ------------------------------------------------------------------------------
 @vessel_berth_bp.route("/api/vessel-berth/audit-logs", methods=["GET"])
 @vessel_berth_bp.route("/api/v1/audit-logs", methods=["GET"])
@@ -2218,10 +2008,6 @@ def get_vessel_kpis():
 @jwt_required()
 @role_required("ROLE_APPROVER", "ROLE_ADMIN")
 def get_vessel_audit_entries():
-    """
-    Mục đích: Truy vấn nhật ký kiểm toán bất biến (Immutable Audit Trail) phục vụ giám sát quản trị,
-              lọc theo loại đối tượng (VESSEL, PORT_CALL, BERTH_PLAN, MILESTONE) theo chuẩn ISO 27001.
-    """
     entity_type = request.args.get("entity_type", "").strip()
     conn = get_db()
     cur = conn.cursor()

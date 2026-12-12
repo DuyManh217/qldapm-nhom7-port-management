@@ -52,7 +52,6 @@ _TEST_PG_DB_ENSURED = set()
 # Mục đích sử dụng: Kiểm tra hệ thống có đang chạy trong môi trường kiểm thử cách ly (SPMS_ENV=test) hay không.
 # ------------------------------------------------------------------------------
 def is_test_env():
-    """Kiểm tra hệ thống có đang chạy trong môi trường kiểm thử cách ly (SPMS_ENV=test) hay không."""
     return os.environ.get("SPMS_ENV", SPMS_ENV).strip().lower() == "test"
 
 
@@ -61,7 +60,6 @@ def is_test_env():
 # Mục đích sử dụng: Trả về tên database PostgreSQL tách biệt cho môi trường kiểm thử hoặc demo.
 # ------------------------------------------------------------------------------
 def get_effective_pg_dbname():
-    """Trả về tên database PostgreSQL tách biệt cho test hoặc demo."""
     if is_test_env():
         test_db = os.environ.get("SPMS_TEST_PG_DBNAME", TEST_PG_DBNAME)
         return test_db if test_db != PG_DBNAME else f"{PG_DBNAME}_test"
@@ -73,7 +71,6 @@ def get_effective_pg_dbname():
 # Mục đích sử dụng: Trả về đường dẫn tệp SQLite tách biệt cho môi trường kiểm thử hoặc demo.
 # ------------------------------------------------------------------------------
 def get_effective_sqlite_path():
-    """Trả về đường dẫn file SQLite tách biệt cho test hoặc demo."""
     if is_test_env():
         return os.environ.get("SPMS_TEST_SQLITE_PATH", TEST_DB_PATH)
     return DB_PATH
@@ -84,7 +81,6 @@ def get_effective_sqlite_path():
 # Mục đích sử dụng: Tự động tạo database PostgreSQL riêng cho kiểm thử nếu chưa tồn tại.
 # ------------------------------------------------------------------------------
 def _ensure_test_pg_database(dbname):
-    """Tự động tạo database PostgreSQL riêng cho kiểm thử nếu chưa tồn tại."""
     if dbname in _TEST_PG_DB_ENSURED:
         return
     try:
@@ -117,8 +113,6 @@ class PostgresCursorWrapper:
     # --------------------------------------------------------------------------
     # Function: __init__
     # Mục đích sử dụng: Khởi tạo con trỏ wrapper với raw_cursor của psycopg2 và tham chiếu connection.
-    # Tham số đầu vào: raw_cursor (psycopg2.extensions.cursor), conn_wrapper (PostgresConnectionWrapper)
-    # Giá trị trả về: Đối tượng PostgresCursorWrapper
     # --------------------------------------------------------------------------
     def __init__(self, raw_cursor, conn_wrapper=None):
         self._cur = raw_cursor
@@ -132,8 +126,6 @@ class PostgresCursorWrapper:
     #                   - Chuyển ADD COLUMN thành ADD COLUMN IF NOT EXISTS.
     #                   - Chuyển INSERT OR REPLACE / INSERT OR IGNORE sang INSERT INTO ... ON CONFLICT DO NOTHING.
     #                   - Chuyển hàm GROUP_CONCAT() sang STRING_AGG() tương thích PostgreSQL.
-    # Tham số đầu vào: sql (str - câu lệnh SQL gốc)
-    # Giá trị trả về: sql_converted (str - câu lệnh SQL đã chuyển đổi tương thích PostgreSQL)
     # --------------------------------------------------------------------------
     def _convert_sql(self, sql):
         parts = re.split(r"('[^']*')", sql)
@@ -176,8 +168,6 @@ class PostgresCursorWrapper:
     # --------------------------------------------------------------------------
     # Function: execute
     # Mục đích sử dụng: Thực thi một câu lệnh SQL với tham số an toàn (Parameter Binding chống SQL Injection).
-    # Tham số đầu vào: sql (str), params (tuple/list/dict hoặc None)
-    # Giá trị trả về: self (đối tượng PostgresCursorWrapper)
     # --------------------------------------------------------------------------
     def execute(self, sql, params=None):
         if sql.strip().upper().startswith("PRAGMA"):
@@ -193,8 +183,6 @@ class PostgresCursorWrapper:
     # --------------------------------------------------------------------------
     # Function: executemany
     # Mục đích sử dụng: Thực thi câu lệnh SQL lặp lại với danh sách các bộ tham số (Batch Insert / Bulk Update).
-    # Tham số đầu vào: sql (str), param_seq (iterable sequence of parameters)
-    # Giá trị trả về: self (đối tượng PostgresCursorWrapper)
     # --------------------------------------------------------------------------
     def executemany(self, sql, param_seq):
         sql_converted = self._convert_sql(sql)
@@ -204,8 +192,6 @@ class PostgresCursorWrapper:
     # --------------------------------------------------------------------------
     # Function: fetchone
     # Mục đích sử dụng: Trích xuất bản ghi kết quả đầu tiên từ tập kết quả truy vấn.
-    # Tham số đầu vào: Không
-    # Giá trị trả về: DictRow / Row đơn lẻ hoặc None nếu không có dữ liệu
     # --------------------------------------------------------------------------
     def fetchone(self):
         return self._cur.fetchone()
@@ -213,8 +199,6 @@ class PostgresCursorWrapper:
     # --------------------------------------------------------------------------
     # Function: fetchall
     # Mục đích sử dụng: Trích xuất toàn bộ các bản ghi kết quả từ tập kết quả truy vấn.
-    # Tham số đầu vào: Không
-    # Giá trị trả về: List[DictRow] danh sách tất cả các dòng kết quả
     # --------------------------------------------------------------------------
     def fetchall(self):
         return self._cur.fetchall()
@@ -222,8 +206,6 @@ class PostgresCursorWrapper:
     # --------------------------------------------------------------------------
     # Function: fetchmany
     # Mục đích sử dụng: Trích xuất một số lượng bản ghi chỉ định từ tập kết quả.
-    # Tham số đầu vào: size (int - số lượng dòng cần lấy, mặc định theo cursor arraysize)
-    # Giá trị trả về: List[DictRow] các dòng kết quả
     # --------------------------------------------------------------------------
     def fetchmany(self, size=None):
         return self._cur.fetchmany(size) if size else self._cur.fetchmany()
@@ -255,8 +237,6 @@ class PostgresCursorWrapper:
     # --------------------------------------------------------------------------
     # Function: close
     # Mục đích sử dụng: Đóng con trỏ truy vấn PostgreSQL để giải phóng tài nguyên.
-    # Tham số đầu vào: Không
-    # Giá trị trả về: Không
     # --------------------------------------------------------------------------
     def close(self):
         self._cur.close()
@@ -270,8 +250,6 @@ class PostgresConnectionWrapper:
     # --------------------------------------------------------------------------
     # Function: __init__
     # Mục đích sử dụng: Khởi tạo wrapper với raw_conn của psycopg2, cấu hình autocommit để tự động ghi nhận giao dịch.
-    # Tham số đầu vào: raw_conn (psycopg2 connection)
-    # Giá trị trả về: Đối tượng PostgresConnectionWrapper
     # --------------------------------------------------------------------------
     def __init__(self, raw_conn):
         self._conn = raw_conn
@@ -282,8 +260,6 @@ class PostgresConnectionWrapper:
     # --------------------------------------------------------------------------
     # Function: cursor
     # Mục đích sử dụng: Khởi tạo con trỏ PostgresCursorWrapper sử dụng DictCursor để truy cập cột qua tên (dict key) hoặc chỉ số.
-    # Tham số đầu vào: Không
-    # Giá trị trả về: PostgresCursorWrapper
     # --------------------------------------------------------------------------
     def cursor(self):
         return PostgresCursorWrapper(self._conn.cursor(cursor_factory=DictCursor), self)
@@ -291,8 +267,6 @@ class PostgresConnectionWrapper:
     # --------------------------------------------------------------------------
     # Function: commit
     # Mục đích sử dụng: Xác nhận giao dịch hiện hành (nếu autocommit=False).
-    # Tham số đầu vào: Không
-    # Giá trị trả về: Không
     # --------------------------------------------------------------------------
     def commit(self):
         if not self._conn.closed and not self._conn.autocommit:
@@ -301,8 +275,6 @@ class PostgresConnectionWrapper:
     # --------------------------------------------------------------------------
     # Function: rollback
     # Mục đích sử dụng: Hủy bỏ các thao tác trong giao dịch hiện hành khi gặp lỗi ngoại lệ.
-    # Tham số đầu vào: Không
-    # Giá trị trả về: Không
     # --------------------------------------------------------------------------
     def rollback(self):
         if not self._conn.closed:
@@ -311,8 +283,6 @@ class PostgresConnectionWrapper:
     # --------------------------------------------------------------------------
     # Function: close
     # Mục đích sử dụng: Đóng kết nối vật lý tới máy chủ cơ sở dữ liệu PostgreSQL.
-    # Tham số đầu vào: Không
-    # Giá trị trả về: Không
     # --------------------------------------------------------------------------
     def close(self):
         if not self._conn.closed:
@@ -339,8 +309,6 @@ class PostgresConnectionWrapper:
     # --------------------------------------------------------------------------
     # Function: execute
     # Mục đích sử dụng: Tiện ích thực thi trực tiếp câu lệnh SQL từ connection tương tự cú pháp sqlite3.Connection.execute().
-    # Tham số đầu vào: sql (str), params (tuple/list hoặc None)
-    # Giá trị trả về: PostgresCursorWrapper đã thực thi câu lệnh
     # --------------------------------------------------------------------------
     def execute(self, sql, params=None):
         cur = self.cursor()
@@ -353,8 +321,6 @@ class PostgresConnectionWrapper:
 #                   - Ưu tiên tự động kết nối máy chủ PostgreSQL 18 (Database: spms_db @ 127.0.0.1:5432).
 #                   - Tự động chuyển đổi mượt mà (Graceful Fallback) sang SQLite3 nội bộ nếu PostgreSQL không khả dụng.
 #                   - Bật chế độ PRAGMA foreign_keys = ON đối với SQLite để bảo toàn tính toàn vẹn quan hệ.
-# Tham số đầu vào: Không
-# Giá trị trả về: Đối tượng kết nối CSDL (PostgresConnectionWrapper hoặc sqlite3.Connection)
 # ------------------------------------------------------------------------------
 def get_db():
     if not SPMS_FORCE_SQLITE and HAS_PSYCOPG2:
@@ -382,8 +348,6 @@ def get_db():
 # ------------------------------------------------------------------------------
 # Function: get_db_engine
 # Mục đích sử dụng: Kiểm tra và xác định loại động cơ cơ sở dữ liệu đang hoạt động thời gian thực.
-# Tham số đầu vào: Không
-# Giá trị trả về: Chuỗi định danh động cơ ("POSTGRESQL" hoặc "SQLITE")
 # ------------------------------------------------------------------------------
 def get_db_engine():
     conn = get_db()
@@ -396,8 +360,6 @@ def get_db_engine():
 # ------------------------------------------------------------------------------
 # Function: get_db_info
 # Mục đích sử dụng: Trả về chuỗi thông tin chi tiết về phiên bản máy chủ CSDL, host, port và tên database đang kết nối.
-# Tham số đầu vào: Không
-# Giá trị trả về: Chuỗi thông tin CSDL (str)
 # ------------------------------------------------------------------------------
 def get_db_info():
     engine = get_db_engine()
@@ -1048,7 +1010,6 @@ def seed_auth_data(conn):
 # Mục đích sử dụng: Đảm bảo tồn tại vai trò ROLE_APPROVER và tài khoản approver1 phục vụ quy trình phê duyệt/RBAC.
 # ------------------------------------------------------------------------------
 def ensure_approver_role_and_user(conn):
-    """Đảm bảo tồn tại vai trò ROLE_APPROVER và tài khoản approver1 phục vụ phê duyệt/RBAC."""
     from auth_utils import hash_password
     cur = conn.cursor()
 

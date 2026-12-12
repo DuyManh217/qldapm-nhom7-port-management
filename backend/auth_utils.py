@@ -44,7 +44,6 @@ ROLE_ALIASES = {
 # Mục đích sử dụng: Mã hóa dữ liệu dạng bytes sang chuỗi Base64URL an toàn không có padding '=' (theo chuẩn JWT RFC 7519)
 # ------------------------------------------------------------------------------
 def b64url_encode(data: bytes) -> str:
-    """Mã hóa bytes sang chuỗi Base64URL không padding theo chuẩn JWT RFC 7519."""
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("utf-8")
 
 
@@ -53,7 +52,6 @@ def b64url_encode(data: bytes) -> str:
 # Mục đích sử dụng: Giải mã chuỗi Base64URL về mảng bytes gốc (tự động bổ sung padding '=' nếu thiếu)
 # ------------------------------------------------------------------------------
 def b64url_decode(s: str) -> bytes:
-    """Giải mã chuỗi Base64URL về mảng bytes gốc."""
     padding = "=" * ((4 - len(s) % 4) % 4)
     return base64.urlsafe_b64decode(s + padding)
 
@@ -63,10 +61,6 @@ def b64url_decode(s: str) -> bytes:
 # Mục đích sử dụng: Băm mật khẩu người dùng bằng giải thuật PBKDF2-HMAC-SHA256 với 100.000 vòng lặp và muối ngẫu nhiên (Salt)
 # ------------------------------------------------------------------------------
 def hash_password(password: str, salt: str = None):
-    """
-    Băm mật khẩu người dùng bằng PBKDF2-HMAC-SHA256 (100.000 vòng).
-    Trả về: (mã hash dạng hex, chuỗi muối salt)
-    """
     if not salt:
         salt = os.urandom(16).hex()
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100000)
@@ -78,7 +72,6 @@ def hash_password(password: str, salt: str = None):
 # Mục đích sử dụng: Đối chiếu mật khẩu người dùng nhập vào với mã hash và muối đã lưu trong CSDL (chống Timing Attack)
 # ------------------------------------------------------------------------------
 def verify_password(password: str, hashed: str, salt: str) -> bool:
-    """Kiểm tra mật khẩu nhập vào có khớp với mã băm trong CSDL hay không."""
     h_calc, _ = hash_password(password, salt)
     return hmac.compare_digest(h_calc, hashed)
 
@@ -97,10 +90,6 @@ def create_access_token(
     terminal: str = "CTL",
     ttl: int = ACCESS_TOKEN_EXPIRE_SECONDS
 ) -> str:
-    """
-    Sinh JWT Access Token chuẩn RFC 7519 ký HMAC-SHA256.
-    Payload chứa: sub (user_id), username, full_name, email, roles, permissions, terminal_code, iss, aud, iat, exp, jti.
-    """
     now = int(time.time())
     header = {"alg": JWT_ALGORITHM, "typ": "JWT"}
 
@@ -138,10 +127,6 @@ def create_access_token(
 # Mục đích sử dụng: Giải mã chuỗi JWT, kiểm tra tính toàn vẹn của chữ ký số HMAC-SHA256 và kiểm tra thời hạn hết hạn (exp)
 # ------------------------------------------------------------------------------
 def decode_access_token(token: str) -> dict:
-    """
-    Giải mã và xác thực tính hợp lệ của JWT token.
-    Bắt lỗi nếu token sai định dạng, sai chữ ký số hoặc đã hết hạn.
-    """
     parts = token.split(".")
     if len(parts) != 3:
         raise ValueError("ERR_AUTH_TOKEN_INVALID: Định dạng token không hợp lệ")
@@ -161,10 +146,6 @@ def decode_access_token(token: str) -> dict:
 # Mục đích sử dụng: Decorator bảo vệ các endpoint API yêu cầu người dùng phải gửi kèm JWT Bearer token hợp lệ trong header Authorization
 # ------------------------------------------------------------------------------
 def jwt_required(optional: bool = False):
-    """
-    Decorator kiểm tra JWT Bearer token trong Header Authorization của request.
-    Nếu hợp lệ, lưu thông tin payload vào biến toàn cục flask.g.current_user.
-    """
     # --------------------------------------------------------------------------
     # Function: decorator
     # Mục đích sử dụng: Hàm bao (decorator) nhận hàm xử lý route để áp dụng kiểm tra JWT.
@@ -215,11 +196,6 @@ def jwt_required(optional: bool = False):
 # Mục đích sử dụng: Decorator kiểm soát phân quyền đa vai trò RBAC (Role-Based Access Control). Chỉ cho phép các vai trò được cấp phép truy cập (Superuser PORT_ADMIN / ROLE_ADMIN luôn có toàn quyền)
 # ------------------------------------------------------------------------------
 def role_required(*allowed_roles):
-    """
-    Decorator kiểm tra vai trò người dùng trong g.current_user.
-    PORT_ADMIN hoặc ROLE_ADMIN được bypass toàn quyền.
-    Trả về 403 Forbidden nếu không đủ vai trò.
-    """
     # --------------------------------------------------------------------------
     # Function: decorator
     # Mục đích sử dụng: Hàm bao (decorator) nhận hàm xử lý route để áp dụng kiểm tra vai trò RBAC.
@@ -269,7 +245,6 @@ def role_required(*allowed_roles):
 # Mục đích sử dụng: Decorator kiểm tra quyền hạn chi tiết (granular permission) của người dùng trước khi thực thi endpoint API
 # ------------------------------------------------------------------------------
 def permission_required(permission: str):
-    """Decorator kiểm tra quyền hạn chi tiết của người dùng."""
     # --------------------------------------------------------------------------
     # Function: decorator
     # Mục đích sử dụng: Hàm bao (decorator) nhận hàm xử lý route để áp dụng kiểm tra quyền hạn chi tiết.
@@ -318,7 +293,6 @@ roles_required = role_required
 # Mục đích sử dụng: Trả về thông tin định danh người dùng từ JWT token đã giải mã trong flask.g.
 # ------------------------------------------------------------------------------
 def get_actor_identity() -> dict:
-    """Trả về thông tin định danh người dùng từ JWT token đã giải mã trong flask.g."""
     return getattr(g, "current_user", None) or {}
 
 
@@ -327,6 +301,5 @@ def get_actor_identity() -> dict:
 # Mục đích sử dụng: Trả về username của người thao tác lấy trực tiếp từ JWT token (hoặc giá trị mặc định).
 # ------------------------------------------------------------------------------
 def get_actor_username(default: str = "system") -> str:
-    """Trả về username của người thao tác lấy trực tiếp từ JWT token."""
     identity = get_actor_identity()
     return identity.get("username") or identity.get("sub") or default

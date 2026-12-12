@@ -378,23 +378,19 @@ SWAGGER_UI_HTML = """<!DOCTYPE html>
 
 # ------------------------------------------------------------------------------
 # Function: get_openapi_json
-# Endpoint: GET /api/v1/openapi.json
 # Mục đích sử dụng: Cung cấp tài liệu đặc tả API chuẩn OpenAPI 3.0 dưới định dạng JSON cho các hệ thống đối tác hoặc công cụ tự động (Swagger, Postman)
 # ------------------------------------------------------------------------------
 @swagger_bp.route("/api/v1/openapi.json", methods=["GET"])
 def get_openapi_json():
-    """Trả về đặc tả OpenAPI 3.0 dạng JSON chuẩn của hệ thống SPMS."""
     return jsonify(OPENAPI_SPEC)
 
 
 # ------------------------------------------------------------------------------
 # Function: swagger_ui
-# Endpoint: GET /api/docs (và bí danh /docs, /swagger)
 # Mục đích sử dụng: Hiển thị giao diện Swagger UI tương tác trực quan tại runtime trên trình duyệt web, hỗ trợ kiểm thử trực tiếp các endpoint API của 2 module Vessel & Yard cùng module Auth
 # ------------------------------------------------------------------------------
 @swagger_bp.route("/api/docs", methods=["GET"])
 @swagger_bp.route("/docs", methods=["GET"])
 @swagger_bp.route("/swagger", methods=["GET"])
 def swagger_ui():
-    """Phục vụ trang Swagger UI tương tác trực tiếp trên trình duyệt."""
     return render_template_string(SWAGGER_UI_HTML)

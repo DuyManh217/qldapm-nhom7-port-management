@@ -512,7 +512,6 @@ def get_yard_kpi():
 #                   trên PostgreSQL và kiểm tra quy chuẩn xếp bãi trước khi cập nhật vị trí.
 # ------------------------------------------------------------------------------
 def _execute_slot_transfer(container_no, target_slot_id, operator, mode="move", simulate_failure=False):
-    """Thực thi gán/di chuyển container trong transaction với row-level lock (FOR UPDATE) trên PostgreSQL."""
     conn = get_db()
     cur = conn.cursor()
     is_pg = isinstance(conn, PostgresConnectionWrapper)
