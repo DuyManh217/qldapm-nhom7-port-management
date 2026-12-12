@@ -130,7 +130,7 @@ OPENAPI_SPEC = {
                 "tags": ["Xác thực & Bảo mật (Auth)"],
                 "responses": {
                     "200": {"description": "Cấp lại Access Token mới thành công"},
-                    "401": {"description": "Refresh token không hợp lệ hoặc đã bị thu hồi"}
+                    "401": {"description": "Refresh token không hợp lệ, đã hết hạn (REFRESH_TOKEN_EXPIRED) hoặc đã bị thu hồi"}
                 }
             }
         },
@@ -244,6 +244,22 @@ OPENAPI_SPEC = {
                 "responses": {
                     "201": {"description": "Lập kế hoạch cập bến thành công"},
                     "400": {"description": "Mớn nước vượt quá giới hạn hoặc va chạm thời gian/không gian cầu bến"}
+                }
+            }
+        },
+        "/api/vessel-berth/port-calls/{call_id}/reopen": {
+            "post": {
+                "summary": "Mở lại lượt tàu đã đóng đối soát (Reopen Port Call)",
+                "security": [{"BearerAuth": []}],
+                "tags": ["Phân hệ Tàu & Cầu bến (Vessel & Berth)"],
+                "parameters": [
+                    {"name": "call_id", "in": "path", "required": True, "schema": {"type": "string"}}
+                ],
+                "responses": {
+                    "200": {"description": "Mở lại lượt tàu sang trạng thái OPERATING thành công"},
+                    "400": {"description": "Thiếu lý do hồi tố (change_reason)"},
+                    "404": {"description": "Không tìm thấy lượt tàu (ERR_NOT_FOUND)"},
+                    "409": {"description": "Lượt tàu chưa ở trạng thái CLOSED (ERR_NOT_CLOSED)"}
                 }
             }
         },

@@ -23,15 +23,22 @@ Hệ thống SPMS cung cấp giải pháp chuyển đổi số toàn diện cho 
 ```
 spms_app/
 ├── backend/
-│   ├── app.py                      # Flask Server chính gộp 2 Blueprint
+│   ├── app.py                      # Flask Server chính đăng ký các Blueprint & Portal
+│   ├── auth_backend.py             # API Xác thực JWT, Quản lý User/Role & Audit Logs
+│   ├── auth_utils.py               # Tiện ích băm mật khẩu, JWT RFC 7519 & Middleware RBAC
+│   ├── db.py                       # Kết nối PostgreSQL / SQLite Fallback & Khởi tạo Schema/Seed
+│   ├── swagger_docs.py             # Đặc tả OpenAPI 3.0 & Giao diện Swagger UI
 │   ├── vessel_berth_backend.py     # API & Thuật toán Module 1 (Cầu bến & Tàu)
 │   └── yard_container_backend.py   # API & Quy tắc xếp bãi Module 2 (Bãi & Container)
 ├── frontend/
+│   ├── auth-client.js              # Module xác thực JWT, RBAC & tự động refresh phía Client
 │   ├── index.html                  # Cổng điều hành hợp nhất (SPMS Unified Portal)
 │   ├── vessel_berth.html           # Giao diện Gantt Chart Cầu bến 2.040m
 │   └── yard_container.html         # Giao diện trực quan hóa Lưới bãi Container 3D
 ├── tests/
-│   └── test_spms.py                # 15 bài kiểm thử Unit & Integration tự động
+│   ├── test_spms.py                # 66 bài kiểm thử Unit & Integration cốt lõi (Auth, Vessel, Yard)
+│   ├── test_pg_demo_smoke.py       # 5 bài kiểm thử kết nối & giao dịch PostgreSQL
+│   └── test_yard_demo_flow.py      # 4 bài kiểm thử luồng nghiệp vụ & khóa đồng thời Bãi
 ├── schema.sql                      # Lược đồ cơ sở dữ liệu PostGIS hợp nhất
 ├── run_demo.py                     # Kịch bản khởi chạy nhanh server
 ├── run_tests.py                    # Kịch bản thực thi bộ kiểm thử
@@ -90,9 +97,9 @@ Sau khi server khởi động thành công, truy cập các địa chỉ trên t
 
 ---
 
-## 🧪 Chạy kiểm thử tự động (15 Test Cases)
+## 🧪 Chạy kiểm thử tự động (75 Test Cases)
 
-Bộ kiểm thử bao quát toàn bộ chức năng kiểm tra hợp lệ IMO, độ sâu mớn nước, xung đột cầu bến, quy tắc an toàn container lạnh, trọng lực tầng bãi và endpoint tích hợp:
+Bộ kiểm thử (gồm `test_spms.py`, `test_pg_demo_smoke.py`, `test_yard_demo_flow.py`) bao quát toàn bộ chức năng xác thực JWT/RBAC/SoD, kiểm tra hợp lệ IMO, độ sâu mớn nước, xung đột cầu bến, mở lại lượt tàu, quy tắc an toàn container lạnh/IMDG, trọng lực tầng bãi, khóa phân tán và kết nối PostgreSQL:
 
 ```powershell
 python run_tests.py

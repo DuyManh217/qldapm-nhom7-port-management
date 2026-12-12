@@ -86,7 +86,7 @@ def db_info_endpoint():
 
 # ------------------------------------------------------------------------------
 # Function: run_tests
-# Mục đích sử dụng: API kích hoạt chạy toàn bộ bộ kiểm thử tự động (47 test cases) thời gian thực và trả về kết quả JSON.
+# Mục đích sử dụng: API kích hoạt chạy toàn bộ bộ kiểm thử tự động trong thư mục tests/ theo thời gian thực và trả về kết quả JSON.
 # ------------------------------------------------------------------------------
 # ENDPOINT CHẠY KIỂM THỬ TỰ ĐỘNG THỰC TẾ
 @app.route("/api/v1/tests/run-all", methods=["POST"])
