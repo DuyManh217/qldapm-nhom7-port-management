@@ -47,11 +47,19 @@ TEST_DB_PATH = os.environ.get("SPMS_TEST_SQLITE_PATH", os.path.join(os.path.dirn
 _TEST_PG_DB_ENSURED = set()
 
 
+# ------------------------------------------------------------------------------
+# Function: is_test_env
+# Mục đích sử dụng: Kiểm tra hệ thống có đang chạy trong môi trường kiểm thử cách ly (SPMS_ENV=test) hay không.
+# ------------------------------------------------------------------------------
 def is_test_env():
     """Kiểm tra hệ thống có đang chạy trong môi trường kiểm thử cách ly (SPMS_ENV=test) hay không."""
     return os.environ.get("SPMS_ENV", SPMS_ENV).strip().lower() == "test"
 
 
+# ------------------------------------------------------------------------------
+# Function: get_effective_pg_dbname
+# Mục đích sử dụng: Trả về tên database PostgreSQL tách biệt cho môi trường kiểm thử hoặc demo.
+# ------------------------------------------------------------------------------
 def get_effective_pg_dbname():
     """Trả về tên database PostgreSQL tách biệt cho test hoặc demo."""
     if is_test_env():
@@ -60,6 +68,10 @@ def get_effective_pg_dbname():
     return PG_DBNAME
 
 
+# ------------------------------------------------------------------------------
+# Function: get_effective_sqlite_path
+# Mục đích sử dụng: Trả về đường dẫn tệp SQLite tách biệt cho môi trường kiểm thử hoặc demo.
+# ------------------------------------------------------------------------------
 def get_effective_sqlite_path():
     """Trả về đường dẫn file SQLite tách biệt cho test hoặc demo."""
     if is_test_env():
@@ -67,6 +79,10 @@ def get_effective_sqlite_path():
     return DB_PATH
 
 
+# ------------------------------------------------------------------------------
+# Function: _ensure_test_pg_database
+# Mục đích sử dụng: Tự động tạo database PostgreSQL riêng cho kiểm thử nếu chưa tồn tại.
+# ------------------------------------------------------------------------------
 def _ensure_test_pg_database(dbname):
     """Tự động tạo database PostgreSQL riêng cho kiểm thử nếu chưa tồn tại."""
     if dbname in _TEST_PG_DB_ENSURED:
@@ -302,9 +318,17 @@ class PostgresConnectionWrapper:
         if not self._conn.closed:
             self._conn.close()
 
+    # --------------------------------------------------------------------------
+    # Function: __enter__
+    # Mục đích sử dụng: Hỗ trợ context manager `with` để mở và trả về đối tượng kết nối hiện tại.
+    # --------------------------------------------------------------------------
     def __enter__(self):
         return self
 
+    # --------------------------------------------------------------------------
+    # Function: __exit__
+    # Mục đích sử dụng: Tự động rollback khi có ngoại lệ hoặc commit giao dịch khi thoát khỏi khối `with`.
+    # --------------------------------------------------------------------------
     def __exit__(self, exc_type, exc_val, exc_tb):
         if exc_type is not None:
             self.rollback()
@@ -1019,6 +1043,10 @@ def seed_auth_data(conn):
     conn.commit()
 
 
+# ------------------------------------------------------------------------------
+# Function: ensure_approver_role_and_user
+# Mục đích sử dụng: Đảm bảo tồn tại vai trò ROLE_APPROVER và tài khoản approver1 phục vụ quy trình phê duyệt/RBAC.
+# ------------------------------------------------------------------------------
 def ensure_approver_role_and_user(conn):
     """Đảm bảo tồn tại vai trò ROLE_APPROVER và tài khoản approver1 phục vụ phê duyệt/RBAC."""
     from auth_utils import hash_password

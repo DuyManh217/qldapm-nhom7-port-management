@@ -68,9 +68,12 @@ def vessel_page():
 def yard_page():
     return render_template("yard_container.html")
 
-# ------------------------------------------------------------------------
-# Shared frontend authentication client
-# ------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
+# Function: auth_client_script
+# Mục đích sử dụng: Phục vụ tệp JavaScript xác thực dùng chung (auth-client.js) cho giao diện frontend.
+# Tham số đầu vào: Không
+# Giá trị trả về: Tệp frontend/auth-client.js với MIME type application/javascript
+# ------------------------------------------------------------------------------
 @app.route("/auth-client.js")
 def auth_client_script():
     return send_from_directory(frontend_dir, "auth-client.js", mimetype="application/javascript")

@@ -167,10 +167,12 @@ def jwt_required(optional: bool = False):
     """
     # --------------------------------------------------------------------------
     # Function: decorator
+    # Mục đích sử dụng: Hàm bao (decorator) nhận hàm xử lý route để áp dụng kiểm tra JWT.
     # --------------------------------------------------------------------------
     def decorator(f):
         # ----------------------------------------------------------------------
         # Function: wrapper
+        # Mục đích sử dụng: Kiểm tra Bearer token hợp lệ và gán thông tin user vào g.current_user trước khi gọi endpoint.
         # ----------------------------------------------------------------------
         @wraps(f)
         def wrapper(*args, **kwargs):
@@ -220,10 +222,12 @@ def role_required(*allowed_roles):
     """
     # --------------------------------------------------------------------------
     # Function: decorator
+    # Mục đích sử dụng: Hàm bao (decorator) nhận hàm xử lý route để áp dụng kiểm tra vai trò RBAC.
     # --------------------------------------------------------------------------
     def decorator(f):
         # ----------------------------------------------------------------------
         # Function: wrapper
+        # Mục đích sử dụng: Kiểm tra vai trò người dùng hiện tại có thuộc danh sách được phép hoặc Admin hay không.
         # ----------------------------------------------------------------------
         @wraps(f)
         def wrapper(*args, **kwargs):
@@ -268,10 +272,12 @@ def permission_required(permission: str):
     """Decorator kiểm tra quyền hạn chi tiết của người dùng."""
     # --------------------------------------------------------------------------
     # Function: decorator
+    # Mục đích sử dụng: Hàm bao (decorator) nhận hàm xử lý route để áp dụng kiểm tra quyền hạn chi tiết.
     # --------------------------------------------------------------------------
     def decorator(f):
         # ----------------------------------------------------------------------
         # Function: wrapper
+        # Mục đích sử dụng: Kiểm tra quyền hạn chi tiết (permission) của người dùng trước khi thực thi endpoint.
         # ----------------------------------------------------------------------
         @wraps(f)
         def wrapper(*args, **kwargs):
@@ -307,11 +313,19 @@ token_required = jwt_required
 roles_required = role_required
 
 
+# ------------------------------------------------------------------------------
+# Function: get_actor_identity
+# Mục đích sử dụng: Trả về thông tin định danh người dùng từ JWT token đã giải mã trong flask.g.
+# ------------------------------------------------------------------------------
 def get_actor_identity() -> dict:
     """Trả về thông tin định danh người dùng từ JWT token đã giải mã trong flask.g."""
     return getattr(g, "current_user", None) or {}
 
 
+# ------------------------------------------------------------------------------
+# Function: get_actor_username
+# Mục đích sử dụng: Trả về username của người thao tác lấy trực tiếp từ JWT token (hoặc giá trị mặc định).
+# ------------------------------------------------------------------------------
 def get_actor_username(default: str = "system") -> str:
     """Trả về username của người thao tác lấy trực tiếp từ JWT token."""
     identity = get_actor_identity()

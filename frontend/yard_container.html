@@ -1,12 +1,14 @@
-<!DOCTYPE html>
 <!-- 
   ==============================================================================
   TỔNG CÔNG TY TÂN CẢNG SÀI GÒN (SNP) - HỆ THỐNG ĐIỀU HÀNH KHAI THÁC CẢNG SPMS
-  NGƯỜI THỰC HIỆN: Đào Văn Sơn - B23DCCN961
+  NGƯỜI THỰC HIỆN: Nguyễn Đặng Việt (Frontend Developer - FE)
+  PHỐI HỢP DEMO: Đào Duy Mạnh (Tech Lead) - Hoàn thiện luồng demo Yard (R126)
   VAI TRÒ: Frontend Developer / Lập trình viên Giao diện
+  PHÂN CÔNG: V.3 (Frontend Yard) & V.0 (Login/Logout FE, Hỗ trợ luồng demo Yard)
   MODULE: Giao diện Phân hệ 2 - Quản lý Bãi & Container (Yard & Container Service)
   ==============================================================================
 -->
+<!DOCTYPE html>
 <html lang="vi" class="h-full bg-slate-950 text-slate-100">
 <head>
   <meta charset="UTF-8">
@@ -181,6 +183,10 @@
     let selectedContainerNo = null;
     let selectedTargetSlot = null;
 
+    // --------------------------------------------------------------------------
+    // Function: setBayFilter
+    // Mục đích sử dụng: Lọc sơ đồ bãi 3D theo số hiệu Bay được chọn và tải lại dữ liệu block hiện tại.
+    // --------------------------------------------------------------------------
     function setBayFilter(bayNum) {
       currentBay = bayNum;
       ['ALL', '1', '2', '3', '4'].forEach(x => {
@@ -194,6 +200,10 @@
       loadBlock(currentBlock);
     }
 
+    // --------------------------------------------------------------------------
+    // Function: loadContainers
+    // Mục đích sử dụng: Tải danh sách container từ API và cập nhật dropdown chọn container thao tác.
+    // --------------------------------------------------------------------------
     async function loadContainers(selectNo = null) {
       try {
         const res = await fetch('/api/v1/yard/containers');
@@ -224,11 +234,19 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: onContainerSelectChange
+    // Mục đích sử dụng: Xử lý sự kiện khi người dùng chọn container khác trong danh sách.
+    // --------------------------------------------------------------------------
     function onContainerSelectChange() {
       selectedContainerNo = document.getElementById('move-container-no').value;
       loadBlock(currentBlock);
     }
 
+    // --------------------------------------------------------------------------
+    // Function: selectContainerForMove
+    // Mục đích sử dụng: Chọn container nguồn để chuẩn bị di dời vị trí ô bãi.
+    // --------------------------------------------------------------------------
     function selectContainerForMove(containerNo) {
       document.getElementById('move-container-no').value = containerNo;
       selectedContainerNo = containerNo;
@@ -242,6 +260,10 @@
       loadBlock(currentBlock);
     }
 
+    // --------------------------------------------------------------------------
+    // Function: selectTargetSlot
+    // Mục đích sử dụng: Chọn ô bãi đích (Target Slot) trên sơ đồ 3D cho thao tác di chuyển container.
+    // --------------------------------------------------------------------------
     function selectTargetSlot(slotId) {
       document.getElementById('move-target-slot').value = slotId;
       selectedTargetSlot = slotId;
@@ -252,6 +274,10 @@
       loadBlock(currentBlock);
     }
 
+    // --------------------------------------------------------------------------
+    // Function: executeManualMove
+    // Mục đích sử dụng: Gửi yêu cầu di dời container thủ công tới API atomic-move và cập nhật lại sơ đồ bãi.
+    // --------------------------------------------------------------------------
     async function executeManualMove() {
       const containerNo = document.getElementById('move-container-no').value;
       const targetSlot = document.getElementById('move-target-slot').value.trim().toUpperCase();
@@ -314,6 +340,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: loadBlock
+    // Mục đích sử dụng: Tải dữ liệu các ô bãi của Block (A, B, C) và hiển thị lưới 3D Bay-Row-Tier.
+    // --------------------------------------------------------------------------
     async function loadBlock(b) {
       currentBlock = b;
       ['A','B','C'].forEach(x => {
@@ -456,6 +486,10 @@
       loadYardKPIs();
     }
 
+    // --------------------------------------------------------------------------
+    // Function: loadYardKPIs
+    // Mục đích sử dụng: Gọi API lấy các chỉ số KPI vận hành bãi container và cập nhật thẻ thống kê.
+    // --------------------------------------------------------------------------
     async function loadYardKPIs() {
       try {
         const res = await fetch('/api/v1/yard/kpi');
@@ -471,6 +505,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: loadBlockCapacity
+    // Mục đích sử dụng: Tải thông tin sức chứa, số ô trống và tỷ lệ lấp đầy của từng Block bãi.
+    // --------------------------------------------------------------------------
     async function loadBlockCapacity() {
       try {
         const res = await fetch('/api/v1/yard/blocks');
@@ -491,6 +529,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: loadAlerts
+    // Mục đích sử dụng: Tải danh sách cảnh báo vi phạm quy chuẩn xếp bãi (Stacking Rules) mới nhất.
+    // --------------------------------------------------------------------------
     async function loadAlerts() {
       await loadYardKPIs();
       await loadBlockCapacity();
@@ -521,6 +563,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: testValidMove
+    // Mục đích sử dụng: Chạy kịch bản mô phỏng di dời container hợp lệ để kiểm tra luồng xử lý chuẩn.
+    // --------------------------------------------------------------------------
     async function testValidMove() {
       const contList = Object.values(containersCache).filter(c => c.slot_id);
       if (contList.length === 0) {
@@ -541,6 +587,10 @@
       loadBlock(currentBlock);
     }
 
+    // --------------------------------------------------------------------------
+    // Function: resetYard
+    // Mục đích sử dụng: Gửi yêu cầu khôi phục trạng thái dữ liệu bãi container về mặc định ban đầu.
+    // --------------------------------------------------------------------------
     async function resetYard() {
       try {
         const res = await fetch('/api/v1/yard/reset', { method: 'POST' });
@@ -553,6 +603,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: testFloatingMove
+    // Mục đích sử dụng: Chạy kịch bản mô phỏng lỗi đặt container lơ lửng không có container đỡ bên dưới.
+    // --------------------------------------------------------------------------
     async function testFloatingMove() {
       const contList = Object.values(containersCache).filter(c => c.slot_id && c.slot_id.endsWith('-1'));
       const cont = contList.length > 0 ? contList[0] : Object.values(containersCache)[0];
@@ -575,6 +629,10 @@
       loadBlock(currentBlock);
     }
 
+    // --------------------------------------------------------------------------
+    // Function: testRaceCondition
+    // Mục đích sử dụng: Chạy kịch bản mô phỏng xung đột đồng thời (Race Condition) để kiểm tra khóa phân tán.
+    // --------------------------------------------------------------------------
     async function testRaceCondition() {
       try {
         const res = await fetch('/api/v1/yard/simulate-race-condition', { method: 'POST' });
@@ -592,6 +650,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: testHeavyOnLight
+    // Mục đích sử dụng: Chạy kịch bản mô phỏng vi phạm xếp container nặng lên trên container nhẹ.
+    // --------------------------------------------------------------------------
     async function testHeavyOnLight() {
       const heavyCont = Object.values(containersCache).find(c => c.weight_kg > 20000) || Object.values(containersCache)[0];
       if (!heavyCont) {
@@ -607,6 +669,10 @@
       loadBlock(currentBlock);
     }
 
+    // --------------------------------------------------------------------------
+    // Function: testReeferNoPlug
+    // Mục đích sử dụng: Chạy kịch bản mô phỏng vi phạm đặt container lạnh (Reefer) vào ô không có ổ cắm điện.
+    // --------------------------------------------------------------------------
     async function testReeferNoPlug() {
       const reeferCont = Object.values(containersCache).find(c => c.is_reefer) || { container_no: "TCKU9012384" };
       const noPlugSlot = currentBlockSlots.find(s => s.status === 'EMPTY' && s.tier === 1 && !s.is_reefer_plug);
@@ -621,6 +687,10 @@
     }
 
     // --- CRUD FUNCTIONS FOR CONTAINERS ---
+    // --------------------------------------------------------------------------
+    // Function: openAddContainerModal
+    // Mục đích sử dụng: Mở hộp thoại thêm mới container vào bãi.
+    // --------------------------------------------------------------------------
     function openAddContainerModal() {
       document.getElementById('add-cont-no').value = '';
       document.getElementById('add-cont-slot').value = selectedTargetSlot || '';
@@ -631,10 +701,18 @@
       document.getElementById('add-container-modal').classList.remove('hidden');
     }
 
+    // --------------------------------------------------------------------------
+    // Function: closeAddContainerModal
+    // Mục đích sử dụng: Đóng hộp thoại thêm mới container.
+    // --------------------------------------------------------------------------
     function closeAddContainerModal() {
       document.getElementById('add-container-modal').classList.add('hidden');
     }
 
+    // --------------------------------------------------------------------------
+    // Function: toggleAddTypeFields
+    // Mục đích sử dụng: Ẩn hoặc hiện các trường nhập liệu riêng cho container lạnh/nguy hiểm trong form thêm mới.
+    // --------------------------------------------------------------------------
     function toggleAddTypeFields() {
       const type = document.getElementById('add-cont-type').value;
       document.getElementById('add-reefer-fields').classList.toggle('hidden', type !== 'REEFER');
@@ -644,6 +722,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: submitAddContainer
+    // Mục đích sử dụng: Gửi dữ liệu tạo mới container tới API và tải lại danh sách/sơ đồ bãi.
+    // --------------------------------------------------------------------------
     async function submitAddContainer(e) {
       e.preventDefault();
       const containerNo = document.getElementById('add-cont-no').value.trim().toUpperCase();
@@ -683,6 +765,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: openEditContainerModal
+    // Mục đích sử dụng: Mở hộp thoại chỉnh sửa thông tin container đang được chọn.
+    // --------------------------------------------------------------------------
     function openEditContainerModal() {
       const selectNo = document.getElementById('move-container-no').value;
       if (!selectNo || !containersCache[selectNo]) {
@@ -710,16 +796,28 @@
       document.getElementById('edit-container-modal').classList.remove('hidden');
     }
 
+    // --------------------------------------------------------------------------
+    // Function: closeEditContainerModal
+    // Mục đích sử dụng: Đóng hộp thoại chỉnh sửa thông tin container.
+    // --------------------------------------------------------------------------
     function closeEditContainerModal() {
       document.getElementById('edit-container-modal').classList.add('hidden');
     }
 
+    // --------------------------------------------------------------------------
+    // Function: toggleEditTypeFields
+    // Mục đích sử dụng: Ẩn hoặc hiện các trường nhập liệu riêng cho container lạnh/nguy hiểm trong form chỉnh sửa.
+    // --------------------------------------------------------------------------
     function toggleEditTypeFields() {
       const type = document.getElementById('edit-cont-type').value;
       document.getElementById('edit-reefer-fields').classList.toggle('hidden', type !== 'REEFER');
       document.getElementById('edit-hazardous-fields').classList.toggle('hidden', type !== 'HAZARDOUS');
     }
 
+    // --------------------------------------------------------------------------
+    // Function: submitEditContainer
+    // Mục đích sử dụng: Gửi dữ liệu cập nhật thông tin container tới API và làm mới giao diện.
+    // --------------------------------------------------------------------------
     async function submitEditContainer(e) {
       e.preventDefault();
       const containerNo = document.getElementById('edit-cont-no').value;
@@ -756,6 +854,10 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: handleDeleteContainer
+    // Mục đích sử dụng: Xác nhận và gửi yêu cầu xóa container đang chọn khỏi hệ thống bãi.
+    // --------------------------------------------------------------------------
     async function handleDeleteContainer() {
       const selectNo = document.getElementById('move-container-no').value;
       if (!selectNo) {

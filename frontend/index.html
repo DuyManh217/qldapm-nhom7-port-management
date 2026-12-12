@@ -1,12 +1,13 @@
-<!DOCTYPE html>
 <!-- 
   ==============================================================================
   TỔNG CÔNG TY TÂN CẢNG SÀI GÒN (SNP) - HỆ THỐNG ĐIỀU HÀNH KHAI THÁC CẢNG SPMS
-  NGƯỜI THỰC HIỆN: Đào Văn Sơn - B23DCCN961
+  NGƯỜI THỰC HIỆN: Nguyễn Đặng Việt (Frontend Developer - FE)
   VAI TRÒ: Frontend Developer / Lập trình viên Giao diện
+  PHÂN CÔNG: V.0 (Login/Logout & kết nối token FE) & V.1 (Portal dùng chung)
   MODULE: Trang chủ Cổng Điều Hành Tích Hợp SPMS (Integrated Port Management Portal)
   ==============================================================================
 -->
+<!DOCTYPE html>
 <html lang="vi" class="h-full bg-slate-950 text-slate-100">
 <head>
   <meta charset="UTF-8">
@@ -83,6 +84,10 @@
   <div id="test-output" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 overflow-x-auto text-xs font-mono"></div>
 
   <script>
+    // --------------------------------------------------------------------------
+    // Function: runTests
+    // Mục đích sử dụng: Gọi API chạy toàn bộ 30 kịch bản kiểm thử và hiển thị bảng kết quả theo thời gian thực.
+    // --------------------------------------------------------------------------
     async function runTests() {
       const btn = document.getElementById('test-btn');
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Đang thực thi kiểm thử thời gian thực...';

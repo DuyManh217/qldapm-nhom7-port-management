@@ -1,3 +1,14 @@
+  <!-- 
+    ==============================================================================
+    TỔNG CÔNG TY TÂN CẢNG SÀI GÒN (SNP) - HỆ THỐNG ĐIỀU HÀNH KHAI THÁC CẢNG SPMS
+    NGƯỜI THỰC HIỆN: Nguyễn Đặng Việt (Frontend Developer - FE)
+    PHỐI HỢP DEMO: Đào Văn Sơn (BE), Đào Duy Mạnh (Tech Lead) - Luồng demo Vessel & sửa lỗi R125/R128
+    VAI TRÒ: Frontend Developer / Lập trình viên Giao diện
+    PHÂN CÔNG: V.2 (Frontend Vessel) & V.0 (Login/Logout FE, Luồng demo Vessel, Demo Release)
+    MODULE: Giao diện Phân hệ 1 - Quản lý Tàu & Cầu bến (Vessel & Berth Service)
+    Tuân thủ thiết kế: Doc 100 (WF-VB-01 đến WF-VB-08) & Doc 35, 64, 87, 93, 110
+    ==============================================================================
+  -->
 <!DOCTYPE html>
 <html lang="vi" class="h-full bg-slate-950 text-slate-100">
 <head>
@@ -5,15 +16,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Module 1: Quản lý Tàu & Cầu bến (Vessel & Berth) - SPMS Cát Lái</title>
   <script src="/auth-client.js"></script>
-  <!-- 
-    ==============================================================================
-    TỔNG CÔNG TY TÂN CẢNG SÀI GÒN (SNP) - HỆ THỐNG ĐIỀU HÀNH KHAI THÁC CẢNG SPMS
-    NGƯỜI THỰC HIỆN: Đào Văn Sơn - B23DCCN961
-    VAI TRÒ: Frontend Developer / Lập trình viên Giao diện
-    MODULE: Giao diện Phân hệ 1 - Quản lý Tàu & Cầu bến (Vessel & Berth Service)
-    Tuân thủ thiết kế: Doc 100 (WF-VB-01 đến WF-VB-08) & Doc 35, 64, 87, 93, 110
-    ==============================================================================
-  -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
@@ -1036,7 +1038,10 @@
     // --------------------------------------------------------------------------
     // 1. CHUYỂN ĐỔI 8 SUB-SCREENS THEO DOC 100
     // --------------------------------------------------------------------------
-    // Mục đích: Điều hướng giữa 8 tab chức năng WF-VB-01 đến WF-VB-08, cập nhật trạng thái UI tương ứng
+    // --------------------------------------------------------------------------
+    // Function: switchTab
+    // Mục đích sử dụng: Điều hướng giữa 8 tab chức năng WF-VB-01 đến WF-VB-08, cập nhật trạng thái UI tương ứng
+    // --------------------------------------------------------------------------
     function switchTab(tabId) {
       const tabs = [
         'tab-vessel-master', 'tab-port-call-eta', 'tab-berth-gantt', 
@@ -1076,7 +1081,10 @@
     // --------------------------------------------------------------------------
     // 2. TẢI CHỈ SỐ KPI ĐIỀU HÀNH TỔNG QUAN
     // --------------------------------------------------------------------------
-    // Mục đích: Gọi API /api/vessel-berth/kpis để hiển thị 4 thẻ KPI hàng hải đầu trang
+    // --------------------------------------------------------------------------
+    // Function: loadTopKpis
+    // Mục đích sử dụng: Gọi API /api/vessel-berth/kpis để hiển thị 4 thẻ KPI hàng hải đầu trang
+    // --------------------------------------------------------------------------
     async function loadTopKpis() {
       try {
         const res = await fetch('/api/vessel-berth/kpis');
@@ -1094,7 +1102,10 @@
     // --------------------------------------------------------------------------
     // 3. TAB 1: WF-VB-01 HỒ SƠ TÀU (VESSEL MASTER REGISTRY)
     // --------------------------------------------------------------------------
-    // Mục đích: Lấy danh sách tàu kèm tìm kiếm và lọc trạng thái, đổ vào bảng HTML
+    // --------------------------------------------------------------------------
+    // Function: loadVesselMasterTable
+    // Mục đích sử dụng: Lấy danh sách tàu kèm tìm kiếm và lọc trạng thái, đổ vào bảng HTML
+    // --------------------------------------------------------------------------
     async function loadVesselMasterTable() {
       const search = document.getElementById('vessel-search-input')?.value || '';
       const status = document.getElementById('vessel-status-filter')?.value || '';
@@ -1161,7 +1172,10 @@
       }
     }
 
-    // Mục đích: Hoãn tìm kiếm tự động để tối ưu hiệu năng người dùng nhập liệu
+    // --------------------------------------------------------------------------
+    // Function: debounceVesselSearch
+    // Mục đích sử dụng: Hoãn tìm kiếm tự động để tối ưu hiệu năng người dùng nhập liệu
+    // --------------------------------------------------------------------------
     function debounceVesselSearch() {
       clearTimeout(searchTimeout);
       searchTimeout = setTimeout(() => {
@@ -1169,7 +1183,10 @@
       }, 300);
     }
 
-    // Mục đích: Mở modal thêm hoặc chỉnh sửa hồ sơ tàu biển
+    // --------------------------------------------------------------------------
+    // Function: openVesselModal
+    // Mục đích sử dụng: Mở modal thêm hoặc chỉnh sửa hồ sơ tàu biển
+    // --------------------------------------------------------------------------
     function openVesselModal(mode = 'CREATE', imo = null) {
       currentEditingIMO = imo;
       const modal = document.getElementById('vessel-modal');
@@ -1203,12 +1220,18 @@
       modal.classList.remove('hidden');
     }
 
-    // Mục đích: Đóng modal hồ sơ tàu
+    // --------------------------------------------------------------------------
+    // Function: closeVesselModal
+    // Mục đích sử dụng: Đóng modal hồ sơ tàu
+    // --------------------------------------------------------------------------
     function closeVesselModal() {
       document.getElementById('vessel-modal').classList.add('hidden');
     }
 
-    // Mục đích: Kiểm tra trùng lặp IMO 7 chữ số ngay khi rời trường nhập liệu
+    // --------------------------------------------------------------------------
+    // Function: checkDuplicateIMO
+    // Mục đích sử dụng: Kiểm tra trùng lặp IMO 7 chữ số ngay khi rời trường nhập liệu
+    // --------------------------------------------------------------------------
     async function checkDuplicateIMO() {
       const imo = document.getElementById('modal-vessel-imo').value.trim();
       if (imo.length !== 7) return;
@@ -1223,7 +1246,10 @@
       }
     }
 
-    // Mục đích: Kiểm tra trùng lặp MMSI 9 chữ số
+    // --------------------------------------------------------------------------
+    // Function: checkDuplicateMMSI
+    // Mục đích sử dụng: Kiểm tra trùng lặp MMSI 9 chữ số
+    // --------------------------------------------------------------------------
     async function checkDuplicateMMSI() {
       const mmsi = document.getElementById('modal-vessel-mmsi').value.trim();
       if (mmsi.length !== 9) return;
@@ -1234,7 +1260,10 @@
       }
     }
 
-    // Mục đích: Lưu dữ liệu thêm mới (POST) hoặc cập nhật (PUT) hồ sơ tàu vào CSDL
+    // --------------------------------------------------------------------------
+    // Function: handleSaveVessel
+    // Mục đích sử dụng: Lưu dữ liệu thêm mới (POST) hoặc cập nhật (PUT) hồ sơ tàu vào CSDL
+    // --------------------------------------------------------------------------
     async function handleSaveVessel(e) {
       e.preventDefault();
       const imo = document.getElementById('modal-vessel-imo').value.trim();
@@ -1279,12 +1308,18 @@
       }
     }
 
-    // Mục đích: Mở chế độ chỉnh sửa tàu có sẵn
+    // --------------------------------------------------------------------------
+    // Function: editVessel
+    // Mục đích sử dụng: Mở chế độ chỉnh sửa tàu có sẵn
+    // --------------------------------------------------------------------------
     function editVessel(imo) {
       openVesselModal('EDIT', imo);
     }
 
-    // Mục đích: Gọi API xóa tàu biển khỏi CSDL
+    // --------------------------------------------------------------------------
+    // Function: deleteVessel
+    // Mục đích sử dụng: Gọi API xóa tàu biển khỏi CSDL
+    // --------------------------------------------------------------------------
     async function deleteVessel(imo) {
       if (!confirm(`Bạn có chắc chắn muốn xóa hồ sơ tàu IMO ${imo}? Thao tác này không thể hoàn tác.`)) return;
       try {
@@ -1304,7 +1339,10 @@
     // --------------------------------------------------------------------------
     // 4. TAB 2: WF-VB-02 LƯỢT TÀU & ĐỐI CHIẾU ETA/ETD
     // --------------------------------------------------------------------------
-    // Mục đích: Tải danh mục lượt tàu và mốc đối chiếu đa nguồn Carrier vs TOS vs AI
+    // --------------------------------------------------------------------------
+    // Function: loadPortCallAndMilestones
+    // Mục đích sử dụng: Tải danh mục lượt tàu và mốc đối chiếu đa nguồn Carrier vs TOS vs AI
+    // --------------------------------------------------------------------------
     async function loadPortCallAndMilestones() {
       // Đổ dropdown chọn tàu
       if (currentVessels.length === 0) {
@@ -1374,7 +1412,10 @@
       }
     }
 
-    // Mục đích: Vẽ bảng đối chiếu đa nguồn theo bộ lọc lượt tàu được chọn
+    // --------------------------------------------------------------------------
+    // Function: renderMilestonesTable
+    // Mục đích sử dụng: Vẽ bảng đối chiếu đa nguồn theo bộ lọc lượt tàu được chọn
+    // --------------------------------------------------------------------------
     function renderMilestonesTable(selectedCallId) {
       const tbody = document.getElementById('multi-source-eta-tbody');
       if (!tbody) return;
@@ -1415,12 +1456,18 @@
       }).join('');
     }
 
-    // Mục đích: Lọc nhanh danh sách đối chiếu mốc khi thay đổi dropdown
+    // --------------------------------------------------------------------------
+    // Function: filterMilestonesByCall
+    // Mục đích sử dụng: Lọc nhanh danh sách đối chiếu mốc khi thay đổi dropdown
+    // --------------------------------------------------------------------------
     function filterMilestonesByCall(callId) {
       renderMilestonesTable(callId);
     }
 
-    // Mục đích: Người dùng click chọn giờ từ nguồn CARRIER, TOS N4 hoặc AI AIS để làm giờ xác nhận chính thức
+    // --------------------------------------------------------------------------
+    // Function: selectMilestoneTime
+    // Mục đích sử dụng: Người dùng click chọn giờ từ nguồn CARRIER, TOS N4 hoặc AI AIS để làm giờ xác nhận chính thức
+    // --------------------------------------------------------------------------
     async function selectMilestoneTime(callId, milestoneCode, selectedTime, sourceName) {
       if (!selectedTime || selectedTime === 'N/A') return;
       try {
@@ -1455,7 +1502,10 @@
       'B6': 14.5
     };
 
-    // Mục đích: Kiểm tra độ mớn nước của tàu có an toàn với độ sâu bến đề xuất không
+    // --------------------------------------------------------------------------
+    // Function: checkBerthDraftCompatibility
+    // Mục đích sử dụng: Kiểm tra độ mớn nước của tàu có an toàn với độ sâu bến đề xuất không
+    // --------------------------------------------------------------------------
     function checkBerthDraftCompatibility() {
       const vSelect = document.getElementById('pc-vessel-select');
       const bSelect = document.getElementById('pc-berth-select');
@@ -1477,17 +1527,26 @@
       }
     }
 
-    // Mục đích: Xử lý sự kiện thay đổi chọn tàu trong form đăng ký lượt tàu
+    // --------------------------------------------------------------------------
+    // Function: onPortCallVesselChange
+    // Mục đích sử dụng: Xử lý sự kiện thay đổi chọn tàu trong form đăng ký lượt tàu
+    // --------------------------------------------------------------------------
     function onPortCallVesselChange() {
       checkBerthDraftCompatibility();
     }
 
-    // Mục đích: Xử lý sự kiện thay đổi chọn cầu bến đề xuất
+    // --------------------------------------------------------------------------
+    // Function: onPortCallBerthChange
+    // Mục đích sử dụng: Xử lý sự kiện thay đổi chọn cầu bến đề xuất
+    // --------------------------------------------------------------------------
     function onPortCallBerthChange() {
       checkBerthDraftCompatibility();
     }
 
-    // Mục đích: Tiếp nhận và gửi yêu cầu đăng ký lượt cập cảng mới tới backend
+    // --------------------------------------------------------------------------
+    // Function: handleCreatePortCall
+    // Mục đích sử dụng: Tiếp nhận và gửi yêu cầu đăng ký lượt cập cảng mới tới backend
+    // --------------------------------------------------------------------------
     async function handleCreatePortCall(e) {
       e.preventDefault();
       const imo = document.getElementById('pc-vessel-select').value;
@@ -1546,7 +1605,10 @@
       }
     }
 
-    // Mục đích: Khóa nguồn mốc sự kiện hàng hải vào CSDL
+    // --------------------------------------------------------------------------
+    // Function: lockMilestoneSource
+    // Mục đích sử dụng: Khóa nguồn mốc sự kiện hàng hải vào CSDL
+    // --------------------------------------------------------------------------
     async function lockMilestoneSource(callId, milestoneCode) {
       try {
         const item = window.cachedAllMilestones ? window.cachedAllMilestones.find(m => m.call_id === callId && m.milestone_code === milestoneCode) : null;
@@ -1570,7 +1632,10 @@
     // --------------------------------------------------------------------------
     // 5. TAB 3: WF-VB-03 KẾ HOẠCH BẾN GANTT 2D & AI SOLVER
     // --------------------------------------------------------------------------
-    // Mục đích: Vẽ biểu đồ không gian - thời gian 2D Gantt matrix và hiển thị các khối tàu
+    // --------------------------------------------------------------------------
+    // Function: loadBerthGanttData
+    // Mục đích sử dụng: Vẽ biểu đồ không gian - thời gian 2D Gantt matrix và hiển thị các khối tàu
+    // --------------------------------------------------------------------------
     async function loadBerthGanttData() {
       try {
         const res = await fetch('/api/vessel-berth/port-calls');
@@ -1687,7 +1752,10 @@
       }
     }
 
-    // Mục đích: Vẽ lớp phủ các đề xuất AI (màu #0D9488 nét đứt) trên biểu đồ Gantt
+    // --------------------------------------------------------------------------
+    // Function: renderAiProposalsOverlay
+    // Mục đích sử dụng: Vẽ lớp phủ các đề xuất AI (màu #0D9488 nét đứt) trên biểu đồ Gantt
+    // --------------------------------------------------------------------------
     function renderAiProposalsOverlay() {
       if (!currentAiProposals || currentAiProposals.length === 0) return;
       const layer = document.getElementById('gantt-vessels-layer');
@@ -1747,7 +1815,10 @@
       });
     }
 
-    // Mục đích: Gọi API AI Solver để tối ưu hóa phân bổ cầu bến và lưu đề xuất vào bộ nhớ hiển thị
+    // --------------------------------------------------------------------------
+    // Function: runAIBerthSolver
+    // Mục đích sử dụng: Gọi API AI Solver để tối ưu hóa phân bổ cầu bến và lưu đề xuất vào bộ nhớ hiển thị
+    // --------------------------------------------------------------------------
     async function runAIBerthSolver() {
       const tabGantt = document.getElementById('tab-berth-gantt');
       if (!tabGantt || tabGantt.classList.contains('hidden')) {
@@ -1776,7 +1847,10 @@
 
     window.activeBerthPlanVersionId = window.activeBerthPlanVersionId || 'V.14';
 
-    // Mục đích: Lưu bản nháp kế hoạch bến thật vào DB
+    // --------------------------------------------------------------------------
+    // Function: saveBerthPlanDraft
+    // Mục đích sử dụng: Lưu bản nháp kế hoạch bến thật vào DB
+    // --------------------------------------------------------------------------
     async function saveBerthPlanDraft() {
       const versionId = window.activeBerthPlanVersionId || 'V.14';
       const changeReason = (document.getElementById('approval-change-reason')?.value || '').trim() || 'Lưu bản nháp kế hoạch bến trên Gantt';
@@ -1802,7 +1876,10 @@
       }
     }
 
-    // Mục đích: Trình bản dự thảo kế hoạch bến lên cấp quản lý phê duyệt
+    // --------------------------------------------------------------------------
+    // Function: submitBerthPlanForApproval
+    // Mục đích sử dụng: Trình bản dự thảo kế hoạch bến lên cấp quản lý phê duyệt
+    // --------------------------------------------------------------------------
     async function submitBerthPlanForApproval() {
       const versionId = window.activeBerthPlanVersionId || 'V.14';
       try {
@@ -1823,7 +1900,10 @@
       }
     }
 
-    // Mục đích: Cập nhật trạng thái lượt tàu và phản ánh ngay màu sắc trên biểu đồ Gantt
+    // --------------------------------------------------------------------------
+    // Function: changePortCallStatus
+    // Mục đích sử dụng: Cập nhật trạng thái lượt tàu và phản ánh ngay màu sắc trên biểu đồ Gantt
+    // --------------------------------------------------------------------------
     async function changePortCallStatus(callId, newStatus) {
       try {
         const res = await fetch(`/api/vessel-berth/port-calls/${callId}/status`, {
@@ -1847,7 +1927,10 @@
       }
     }
 
-    // Mục đích: Xóa hẳn lượt tàu
+    // --------------------------------------------------------------------------
+    // Function: deletePortCall
+    // Mục đích sử dụng: Xóa hẳn lượt tàu
+    // --------------------------------------------------------------------------
     async function deletePortCall(callId) {
       if (!confirm(`Xóa lượt tàu ${callId}?`)) return;
       await fetch(`/api/vessel-berth/port-calls/${callId}`, { method: 'DELETE' });
@@ -1858,7 +1941,10 @@
     // --------------------------------------------------------------------------
     // 6. TAB 4: WF-VB-04 PHÊ DUYỆT & CÔNG BỐ (SOD & PUBLISH WORKFLOW)
     // --------------------------------------------------------------------------
-    // Mục đích: Xử lý phê duyệt kế hoạch bến (APPROVE hoặc REJECT) tuân thủ SoD
+    // --------------------------------------------------------------------------
+    // Function: handleApproveBerthPlan
+    // Mục đích sử dụng: Xử lý phê duyệt kế hoạch bến (APPROVE hoặc REJECT) tuân thủ SoD
+    // --------------------------------------------------------------------------
     async function handleApproveBerthPlan(action) {
       const versionId = window.activeBerthPlanVersionId || 'V.14';
       const changeReason = document.getElementById('approval-change-reason').value.trim();
@@ -1887,7 +1973,10 @@
       }
     }
 
-    // Mục đích: Công bố chính thức kế hoạch và khóa phiên bản (Publish & Lock)
+    // --------------------------------------------------------------------------
+    // Function: handlePublishBerthPlan
+    // Mục đích sử dụng: Công bố chính thức kế hoạch và khóa phiên bản (Publish & Lock)
+    // --------------------------------------------------------------------------
     async function handlePublishBerthPlan() {
       const versionId = window.activeBerthPlanVersionId || 'V.14';
       if (!confirm(`Xác nhận CÔNG BỐ NỘI BỘ & KHÓA kế hoạch ${versionId}? Dữ liệu sẽ được khóa bất biến.`)) return;
@@ -1913,7 +2002,10 @@
     // --------------------------------------------------------------------------
     // 7. TAB 5: WF-VB-05 ĐIỀU PHỐI HÀNG HẢI & DỊCH VỤ CẢNG
     // --------------------------------------------------------------------------
-    // Mục đích: Tải danh sách 3 nhóm dịch vụ hàng hải, checklist 5 bước và mốc IMO
+    // --------------------------------------------------------------------------
+    // Function: loadNauticalServices
+    // Mục đích sử dụng: Tải danh sách 3 nhóm dịch vụ hàng hải, checklist 5 bước và mốc IMO
+    // --------------------------------------------------------------------------
     async function loadNauticalServices() {
       const callId = "PC-2609-014";
       try {
@@ -2018,7 +2110,10 @@
       }
     }
 
-    // Mục đích: Cập nhật trạng thái từng bước kiểm tra trong Checklist sẵn sàng cập bến
+    // --------------------------------------------------------------------------
+    // Function: toggleChecklistItem
+    // Mục đích sử dụng: Cập nhật trạng thái từng bước kiểm tra trong Checklist sẵn sàng cập bến
+    // --------------------------------------------------------------------------
     async function toggleChecklistItem(callId, itemId, newStatus) {
       const newNote = newStatus === 'PASS' ? 'Đã thẩm định đạt chuẩn an toàn cập bến' : 'Đang chờ thẩm tra và bổ sung nguồn lực';
       try {
@@ -2033,7 +2128,10 @@
       }
     }
 
-    // Mục đích: Cập nhật trạng thái xác nhận của dịch vụ hàng hải
+    // --------------------------------------------------------------------------
+    // Function: toggleNauticalStatus
+    // Mục đích sử dụng: Cập nhật trạng thái xác nhận của dịch vụ hàng hải
+    // --------------------------------------------------------------------------
     async function toggleNauticalStatus(callId, serviceId, newStatus) {
       await fetch(`/api/vessel-berth/port-calls/${callId}/nautical-services/${serviceId}`, {
         method: 'PUT',
@@ -2046,7 +2144,10 @@
     // --------------------------------------------------------------------------
     // 8. TAB 6: WF-VB-06 GIÁM SÁT CẨU BỜ & SỰ CỐ
     // --------------------------------------------------------------------------
-    // Mục đích: Lấy dữ liệu phân bổ cẩu bờ và tiến độ xếp dỡ từ backend
+    // --------------------------------------------------------------------------
+    // Function: loadCraneOperations
+    // Mục đích sử dụng: Lấy dữ liệu phân bổ cẩu bờ và tiến độ xếp dỡ từ backend
+    // --------------------------------------------------------------------------
     async function loadCraneOperations() {
       try {
         const res = await fetch('/api/vessel-berth/crane-operations');
@@ -2103,7 +2204,10 @@
       }
     }
 
-    // Mục đích: Cập nhật trực tiếp trạng thái của cẩu bờ (WORKING, PAUSED, MAINTENANCE, STANDBY)
+    // --------------------------------------------------------------------------
+    // Function: changeCraneStatus
+    // Mục đích sử dụng: Cập nhật trực tiếp trạng thái của cẩu bờ (WORKING, PAUSED, MAINTENANCE, STANDBY)
+    // --------------------------------------------------------------------------
     async function changeCraneStatus(craneId, newStatus) {
       try {
         const res = await fetch(`/api/vessel-berth/crane-operations/${craneId}/status`, {
@@ -2127,7 +2231,10 @@
       }
     }
 
-    // Mục đích: Tiếp nhận xử lý sự cố gián đoạn ALT-092 (Xác nhận hoặc Leo thang)
+    // --------------------------------------------------------------------------
+    // Function: handleCraneAlert
+    // Mục đích sử dụng: Tiếp nhận xử lý sự cố gián đoạn ALT-092 (Xác nhận hoặc Leo thang)
+    // --------------------------------------------------------------------------
     async function handleCraneAlert(actionType) {
       try {
         const res = await fetch('/api/vessel-berth/crane-operations/alert-action', {
@@ -2219,11 +2326,19 @@
       }
     }
 
+    // --------------------------------------------------------------------------
+    // Function: dismissCraneAlert
+    // Mục đích sử dụng: Ẩn hộp thoại cảnh báo sự cố gián đoạn cẩu bờ trên giao diện.
+    // --------------------------------------------------------------------------
     function dismissCraneAlert() {
       const alertBox = document.getElementById('crane-disruption-alert-box');
       if (alertBox) alertBox.classList.add('hidden');
     }
 
+    // --------------------------------------------------------------------------
+    // Function: resetCraneAlert
+    // Mục đích sử dụng: Gửi yêu cầu đặt lại trạng thái mô phỏng sự cố cẩu QC-02 (ALT-092) và tải lại trang.
+    // --------------------------------------------------------------------------
     async function resetCraneAlert() {
       try {
         await fetch('/api/vessel-berth/crane-operations/alert-action', {
@@ -2237,7 +2352,10 @@
       }
     }
 
-    // Mục đích: Mở modal phân bổ cẩu bờ mới và tải danh sách tàu cập bến
+    // --------------------------------------------------------------------------
+    // Function: openAddCraneModal
+    // Mục đích sử dụng: Mở modal phân bổ cẩu bờ mới và tải danh sách tàu cập bến
+    // --------------------------------------------------------------------------
     async function openAddCraneModal() {
       try {
         const res = await fetch('/api/vessel-berth/port-calls');
@@ -2255,13 +2373,19 @@
       }
     }
 
-    // Mục đích: Đóng modal phân bổ cẩu bờ
+    // --------------------------------------------------------------------------
+    // Function: closeAddCraneModal
+    // Mục đích sử dụng: Đóng modal phân bổ cẩu bờ
+    // --------------------------------------------------------------------------
     function closeAddCraneModal() {
       const modal = document.getElementById('crane-assignment-modal');
       if (modal) modal.classList.add('hidden');
     }
 
-    // Mục đích: Gửi yêu cầu phân bổ cẩu bờ mới về máy chủ backend
+    // --------------------------------------------------------------------------
+    // Function: submitCraneAssignment
+    // Mục đích sử dụng: Gửi yêu cầu phân bổ cẩu bờ mới về máy chủ backend
+    // --------------------------------------------------------------------------
     async function submitCraneAssignment(event) {
       event.preventDefault();
       const call_id = document.getElementById('modal-crane-call').value;
@@ -2298,7 +2422,10 @@
       }
     }
 
-    // Mục đích: Hủy/Xóa một phân bổ cẩu bờ
+    // --------------------------------------------------------------------------
+    // Function: deleteCraneAssignment
+    // Mục đích sử dụng: Hủy/Xóa một phân bổ cẩu bờ
+    // --------------------------------------------------------------------------
     async function deleteCraneAssignment(assignmentId, craneId) {
       if (!confirm(`Bạn có chắc chắn muốn hủy phân bổ cẩu ${craneId} này không?`)) return;
       try {
@@ -2320,7 +2447,10 @@
     // --------------------------------------------------------------------------
     // 9. TAB 7: WF-VB-07 ĐỐI SOÁT & BÁO CÁO KPI
     // --------------------------------------------------------------------------
-    // Mục đích: Nạp danh sách lượt tàu đối soát từ backend và hiển thị chi tiết số liệu
+    // --------------------------------------------------------------------------
+    // Function: loadReconcileKpiData
+    // Mục đích sử dụng: Nạp danh sách lượt tàu đối soát từ backend và hiển thị chi tiết số liệu
+    // --------------------------------------------------------------------------
     async function loadReconcileKpiData() {
       try {
         const res = await fetch('/api/vessel-berth/port-calls');
@@ -2353,7 +2483,10 @@
       }
     }
 
-    // Mục đích: Xử lý sự kiện thay đổi chọn lượt tàu đối soát, cập nhật sản lượng TEU và trạng thái
+    // --------------------------------------------------------------------------
+    // Function: onReconcileCallChange
+    // Mục đích sử dụng: Xử lý sự kiện thay đổi chọn lượt tàu đối soát, cập nhật sản lượng TEU và trạng thái
+    // --------------------------------------------------------------------------
     function onReconcileCallChange() {
       const select = document.getElementById('reconcile-call-select');
       if (!select) return;
@@ -2418,7 +2551,10 @@
       }
     }
 
-    // Mục đích: Đối soát hoàn tất và đóng lượt tàu sang Module Billing
+    // --------------------------------------------------------------------------
+    // Function: handleReconcileCloseCall
+    // Mục đích sử dụng: Đối soát hoàn tất và đóng lượt tàu sang Module Billing
+    // --------------------------------------------------------------------------
     async function handleReconcileCloseCall() {
       const callId = document.getElementById('reconcile-call-select').value;
       if (!callId) {
@@ -2448,17 +2584,26 @@
       }
     }
 
-    // Mục đích: Mở modal nhập lý do hồi tố để mở lại lượt tàu đã đóng
+    // --------------------------------------------------------------------------
+    // Function: openReopenModal
+    // Mục đích sử dụng: Mở modal nhập lý do hồi tố để mở lại lượt tàu đã đóng
+    // --------------------------------------------------------------------------
     function openReopenModal() {
       document.getElementById('reopen-modal').classList.remove('hidden');
     }
 
-    // Mục đích: Đóng modal mở lại lượt tàu
+    // --------------------------------------------------------------------------
+    // Function: closeReopenModal
+    // Mục đích sử dụng: Đóng modal mở lại lượt tàu
+    // --------------------------------------------------------------------------
     function closeReopenModal() {
       document.getElementById('reopen-modal').classList.add('hidden');
     }
 
-    // Mục đích: Gửi lý do hồi tố và thực hiện mở lại lượt tàu
+    // --------------------------------------------------------------------------
+    // Function: submitReopenPortCall
+    // Mục đích sử dụng: Gửi lý do hồi tố và thực hiện mở lại lượt tàu
+    // --------------------------------------------------------------------------
     async function submitReopenPortCall() {
       const callId = document.getElementById('reconcile-call-select').value;
       const reason = document.getElementById('reopen-reason-input').value.trim();
@@ -2489,7 +2634,10 @@
       }
     }
 
-    // Mục đích: Xuất báo cáo KPI thực tế ra tập tin CSV/Excel tải xuống (D127-09)
+    // --------------------------------------------------------------------------
+    // Function: exportKpiReport
+    // Mục đích sử dụng: Xuất báo cáo KPI thực tế ra tập tin CSV/Excel tải xuống (D127-09)
+    // --------------------------------------------------------------------------
     async function exportKpiReport() {
       try {
         const res = await fetch('/api/vessel-berth/kpis');
@@ -2526,7 +2674,10 @@
     // --------------------------------------------------------------------------
     // 10. TAB 8: WF-VB-08 QUẢN TRỊ & AUDIT TRAIL LOGS
     // --------------------------------------------------------------------------
-    // Mục đích: Truy vấn nhật ký kiểm toán bất biến theo chuẩn ISO 27001 và hiển thị ra bảng
+    // --------------------------------------------------------------------------
+    // Function: loadAuditLogsTable
+    // Mục đích sử dụng: Truy vấn nhật ký kiểm toán bất biến theo chuẩn ISO 27001 và hiển thị ra bảng
+    // --------------------------------------------------------------------------
     async function loadAuditLogsTable() {
       const type = document.getElementById('audit-filter-type')?.value || '';
       try {
@@ -2570,7 +2721,10 @@
       }
     }
 
-    // Mục đích: Hiển thị chi tiết payload JSON của dòng audit log
+    // --------------------------------------------------------------------------
+    // Function: viewAuditDetails
+    // Mục đích sử dụng: Hiển thị chi tiết payload JSON của dòng audit log
+    // --------------------------------------------------------------------------
     function viewAuditDetails(logId) {
       alert(`Nhật ký kiểm toán #${logId} lưu vết trạng thái trước/sau tuân thủ tính bất biến (Immutable Audit Log) của ISO 27001.`);
     }

@@ -1,3 +1,12 @@
+/*
+  ==============================================================================
+  TỔNG CÔNG TY TÂN CẢNG SÀI GÒN (SNP) - HỆ THỐNG ĐIỀU HÀNH KHAI THÁC CẢNG SPMS
+  NGƯỜI THỰC HIỆN: Nguyễn Đặng Việt (Frontend Developer - FE)
+  VAI TRÒ: Frontend Developer / Lập trình viên Giao diện
+  PHÂN CÔNG: V.0 (Hoàn thiện Login/Logout và kết nối token trên FE) & V.1 (Thành phần UI dùng chung)
+  MODULE: Shared JWT Auth Client, Fetch Interceptor & Session/RBAC UI
+  ==============================================================================
+*/
 (function () {
   const ACCESS_TOKEN_KEY = 'spms.accessToken';
   const REFRESH_TOKEN_KEY = 'spms.refreshToken';
@@ -7,10 +16,18 @@
   let loginOverlay;
   let sessionBadge;
 
+  // ----------------------------------------------------------------------------
+  // Function: getAccessToken
+  // Mục đích sử dụng: Lấy access token hiện tại từ localStorage.
+  // ----------------------------------------------------------------------------
   function getAccessToken() {
     return sessionStorage.getItem(ACCESS_TOKEN_KEY);
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: getUser
+  // Mục đích sử dụng: Đọc và giải mã thông tin người dùng đang đăng nhập từ localStorage.
+  // ----------------------------------------------------------------------------
   function getUser() {
     try {
       return JSON.parse(sessionStorage.getItem(USER_KEY) || 'null');
@@ -20,12 +37,20 @@
     }
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: clearSession
+  // Mục đích sử dụng: Xóa toàn bộ thông tin phiên đăng nhập (token, user) khỏi localStorage.
+  // ----------------------------------------------------------------------------
   function clearSession() {
     sessionStorage.removeItem(ACCESS_TOKEN_KEY);
     sessionStorage.removeItem(REFRESH_TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: showMessage
+  // Mục đích sử dụng: Hiển thị thông báo trạng thái hoặc lỗi trên hộp thoại đăng nhập.
+  // ----------------------------------------------------------------------------
   function showMessage(message, isError) {
     const messageElement = document.getElementById('spms-auth-message');
     if (!messageElement) return;
@@ -36,6 +61,10 @@
     messageElement.classList.remove('hidden');
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: showLogin
+  // Mục đích sử dụng: Mở lớp phủ (overlay) đăng nhập và hiển thị thông báo tùy chọn.
+  // ----------------------------------------------------------------------------
   function showLogin(message) {
     if (!loginOverlay) return;
     loginOverlay.classList.remove('hidden');
@@ -45,19 +74,35 @@
     if (message) showMessage(message, true);
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: hideLogin
+  // Mục đích sử dụng: Ẩn lớp phủ đăng nhập khi người dùng đã xác thực thành công.
+  // ----------------------------------------------------------------------------
   function hideLogin() {
     if (loginOverlay) loginOverlay.classList.add('hidden');
     document.body.classList.remove('overflow-hidden');
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: isAdmin
+  // Mục đích sử dụng: Kiểm tra danh sách vai trò có chứa quyền quản trị (ADMIN) hay không.
+  // ----------------------------------------------------------------------------
   function isAdmin(roles) {
     return roles.includes('ROLE_ADMIN') || roles.includes('PORT_ADMIN');
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: canAccess
+  // Mục đích sử dụng: Kiểm tra người dùng có ít nhất một vai trò hợp lệ trong danh sách cho phép hay không.
+  // ----------------------------------------------------------------------------
   function canAccess(roles, allowedRoles) {
     return isAdmin(roles) || allowedRoles.some(role => roles.includes(role));
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: applyRoleVisibility
+  // Mục đích sử dụng: Ẩn hoặc hiện các thành phần giao diện theo thuộc tính phân quyền data-roles của người dùng.
+  // ----------------------------------------------------------------------------
   function applyRoleVisibility(user) {
     const roles = (user && user.roles) || [];
     document.querySelectorAll('[data-spms-roles]').forEach(element => {
@@ -66,6 +111,10 @@
     });
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: renderSession
+  // Mục đích sử dụng: Cập nhật giao diện thanh phiên đăng nhập, hiển thị tên/vai trò hoặc yêu cầu đăng nhập.
+  // ----------------------------------------------------------------------------
   function renderSession() {
     const user = getUser();
     if (!user || !getAccessToken()) {
@@ -83,6 +132,10 @@
       (user.roles || []).join(', ') || 'Chưa có vai trò';
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: showToast
+  // Mục đích sử dụng: Hiển thị thông báo nổi (toast) ngắn hạn ở góc màn hình.
+  // ----------------------------------------------------------------------------
   function showToast(message) {
     const toast = document.getElementById('spms-auth-toast');
     if (!toast) return;
@@ -92,6 +145,10 @@
     showToast.timeoutId = window.setTimeout(() => toast.classList.add('hidden'), 5000);
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: mountAuthUI
+  // Mục đích sử dụng: Khởi tạo và gắn các phần tử giao diện xác thực (thanh trạng thái, modal đăng nhập, toast) vào DOM.
+  // ----------------------------------------------------------------------------
   function mountAuthUI() {
     const roleStyle = document.createElement('style');
     roleStyle.textContent = '.spms-role-denied { display: none !important; }';
@@ -157,6 +214,10 @@
     renderSession();
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: submitLogin
+  // Mục đích sử dụng: Xử lý sự kiện gửi biểu mẫu đăng nhập, gọi API xác thực và lưu phiên người dùng.
+  // ----------------------------------------------------------------------------
   async function submitLogin(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -190,6 +251,10 @@
     }
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: logout
+  // Mục đích sử dụng: Đăng xuất người dùng khỏi hệ thống, xóa phiên cục bộ và hiển thị lại màn hình đăng nhập.
+  // ----------------------------------------------------------------------------
   async function logout() {
     let logoutConfirmed = false;
     try {
@@ -209,17 +274,29 @@
     }
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: getRequestPath
+  // Mục đích sử dụng: Chuẩn hóa và trích xuất đường dẫn pathname từ đối tượng request đầu vào của fetch.
+  // ----------------------------------------------------------------------------
   function getRequestPath(input) {
     const requestUrl = typeof input === 'string' || input instanceof URL ? input : input.url;
     return new URL(requestUrl, window.location.href).pathname;
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: getRequestHeaders
+  // Mục đích sử dụng: Tạo đối tượng Headers mới và tự động đính kèm Bearer token nếu có.
+  // ----------------------------------------------------------------------------
   function getRequestHeaders(input, init, token) {
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
     if (token) headers.set('Authorization', `Bearer ${token}`);
     return headers;
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: authResponse
+  // Mục đích sử dụng: Tạo đối tượng Response JSON giả lập cho các lỗi xác thực hoặc phân quyền ở phía client.
+  // ----------------------------------------------------------------------------
   function authResponse(status, code, message) {
     return new Response(JSON.stringify({ status: 'ERROR', code, message }), {
       status,
@@ -227,6 +304,10 @@
     });
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: mayWrite
+  // Mục đích sử dụng: Kiểm tra quyền thực hiện thao tác ghi (POST/PUT/PATCH/DELETE) theo đường dẫn API và vai trò người dùng.
+  // ----------------------------------------------------------------------------
   function mayWrite(path, method, user) {
     const roles = (user && user.roles) || [];
     if (path === '/api/v1/auth/users' || path === '/api/system/db-info') {
@@ -261,6 +342,10 @@
     return true;
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: refreshAccessToken
+  // Mục đích sử dụng: Gọi API làm mới access token khi token hiện tại hết hạn.
+  // ----------------------------------------------------------------------------
   async function refreshAccessToken() {
     const refreshToken = sessionStorage.getItem(REFRESH_TOKEN_KEY);
     if (!refreshToken) return null;
@@ -283,6 +368,10 @@
     return refreshPromise;
   }
 
+  // ----------------------------------------------------------------------------
+  // Function: window.fetch
+  // Mục đích sử dụng: Ghi đè window.fetch để tự động gắn token, kiểm tra quyền ghi và xử lý làm mới token khi gặp lỗi 401.
+  // ----------------------------------------------------------------------------
   window.fetch = async function (input, init) {
     const path = getRequestPath(input);
     if (!path.startsWith('/api/')) return originalFetch(input, init);

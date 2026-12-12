@@ -37,6 +37,10 @@ def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
         conn = get_db()
     cur = conn.cursor()
 
+    # --------------------------------------------------------------------------
+    # Function: _finish
+    # Mục đích sử dụng: Đóng kết nối cơ sở dữ liệu cục bộ (nếu tự mở) và trả về kết quả kiểm tra quy chuẩn xếp bãi.
+    # --------------------------------------------------------------------------
     def _finish(ok, msg):
         if owns_conn:
             conn.close()
@@ -118,6 +122,10 @@ def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
     return _finish(True, "Hợp lệ, thỏa mãn toàn bộ quy chuẩn xếp bãi.")
 
 
+# ------------------------------------------------------------------------------
+# Function: _get_block_capacity
+# Mục đích sử dụng: Truy vấn và tính toán sức chứa, số ô đã sử dụng, số ô trống và tỷ lệ lấp đầy của một block bãi.
+# ------------------------------------------------------------------------------
 def _get_block_capacity(cur, block_code):
     cur.execute("SELECT COUNT(*) FROM tbl_yard_slots WHERE block = ?;", (block_code,))
     total = cur.fetchone()[0] or 0
@@ -134,6 +142,10 @@ def _get_block_capacity(cur, block_code):
     }
 
 
+# ------------------------------------------------------------------------------
+# Function: _record_yard_alert
+# Mục đích sử dụng: Ghi nhận một cảnh báo vi phạm quy chuẩn hoặc sự cố bãi vào bảng tbl_yard_alerts.
+# ------------------------------------------------------------------------------
 def _record_yard_alert(cur, severity, code, container_no, slot_id, message):
     alert_id = f"ALT-{uuid.uuid4().hex[:8].upper()}"
     cur.execute("""
@@ -495,9 +507,9 @@ def get_yard_kpi():
 # --- ATOMIC CONTAINER MOVEMENT ENGINE WITH DISTRIBUTED LOCK ---
 
 # ------------------------------------------------------------------------------
-# Function: atomic_yard_movement
-# Mục đích sử dụng: Thực hiện di dời container nguyên tử (Atomic Movement / Shifting) kèm khóa phân tán (Distributed Lock)
-#                   và kiểm tra vi phạm quy chuẩn xếp bãi, tự động ghi nhận cảnh báo nếu vi phạm (hỗ trợ YC-09, YC-10, YC-11).
+# Function: _execute_slot_transfer
+# Mục đích sử dụng: Thực thi gán hoặc di chuyển container trong transaction với khóa mức dòng (FOR UPDATE)
+#                   trên PostgreSQL và kiểm tra quy chuẩn xếp bãi trước khi cập nhật vị trí.
 # ------------------------------------------------------------------------------
 def _execute_slot_transfer(container_no, target_slot_id, operator, mode="move", simulate_failure=False):
     """Thực thi gán/di chuyển container trong transaction với row-level lock (FOR UPDATE) trên PostgreSQL."""
@@ -614,6 +626,11 @@ def _execute_slot_transfer(container_no, target_slot_id, operator, mode="move", 
         }), 500
 
 
+# ------------------------------------------------------------------------------
+# Function: atomic_yard_movement
+# Mục đích sử dụng: Thực hiện di dời container nguyên tử (Atomic Movement / Shifting) kèm khóa phân tán (Distributed Lock)
+#                   và kiểm tra vi phạm quy chuẩn xếp bãi, tự động ghi nhận cảnh báo nếu vi phạm (hỗ trợ YC-09, YC-10, YC-11).
+# ------------------------------------------------------------------------------
 @yard_container_bp.route("/api/v1/yard/atomic-move", methods=["POST"])
 @yard_container_bp.route("/api/v1/yard/containers/shift", methods=["POST"])
 @yard_container_bp.route("/api/v1/yard/shifting/execute", methods=["POST"])
