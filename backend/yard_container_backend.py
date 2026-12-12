@@ -48,15 +48,26 @@ def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
 
     # 2. Kiểm tra container có đang bị container khác đè ở tầng phía trên hay không
     if old_slot_id:
-        o_block, o_bay, o_row, o_tier = old_slot_id.split("-")
-        above_old_id = f"{o_block}-{int(o_bay):02d}-{int(o_row):02d}-{int(o_tier)+1}"
+        old_parts = str(old_slot_id).split("-")
+        if len(old_parts) != 4:
+            return _finish(False, f"Định dạng mã ô nguồn ({old_slot_id}) không hợp lệ (yêu cầu Block-Bay-Row-Tier).")
+        try:
+            o_block, o_bay, o_row, o_tier = old_parts[0], int(old_parts[1]), int(old_parts[2]), int(old_parts[3])
+        except ValueError:
+            return _finish(False, f"Định dạng tọa độ ô nguồn ({old_slot_id}) không hợp lệ.")
+        above_old_id = f"{o_block}-{o_bay:02d}-{o_row:02d}-{o_tier+1}"
         cur.execute("SELECT status, container_no FROM tbl_yard_slots WHERE slot_id = ?;", (above_old_id,))
         above_slot = cur.fetchone()
         if above_slot and above_slot["status"] == "OCCUPIED":
             return _finish(False, f"Vi phạm bốc dỡ: Container {container_data.get('container_no')} đang bị container ở tầng trên ({above_old_id}) đè lên! Phải đảo chuyển container phía trên trước khi nâng container này.")
 
-    block, bay, row, tier = target_slot_id.split("-")
-    bay, row, tier = int(bay), int(row), int(tier)
+    target_parts = str(target_slot_id).split("-")
+    if len(target_parts) != 4:
+        return _finish(False, f"Định dạng mã ô đích ({target_slot_id}) không hợp lệ (yêu cầu Block-Bay-Row-Tier).")
+    try:
+        block, bay, row, tier = target_parts[0], int(target_parts[1]), int(target_parts[2]), int(target_parts[3])
+    except ValueError:
+        return _finish(False, f"Định dạng tọa độ ô đích ({target_slot_id}) không hợp lệ.")
 
     cur.execute("SELECT * FROM tbl_yard_slots WHERE slot_id = ?;", (target_slot_id,))
     slot = cur.fetchone()
@@ -546,15 +557,17 @@ def _execute_slot_transfer(container_no, target_slot_id, operator, mode="move", 
             conn.close()
             return jsonify({"code": "ERR_SLOT_NOT_FOUND", "message": f"Không tìm thấy ô bãi {target_slot_id}"}), 404
 
-        # 3. Kiểm tra xung đột khóa (cả in-memory SLOT_LOCKS và DB locked_by)
-        current_lock = SLOT_LOCKS.get(target_slot_id) or target_slot.get("locked_by")
-        if current_lock and current_lock != operator:
-            conn.rollback()
-            conn.close()
-            return jsonify({
-                "code": "ERR_SLOT_LOCK_CONFLICT",
-                "message": f"Xung đột tranh chấp (409 Conflict): Ô {target_slot_id} đang bị khóa phân tán bởi {current_lock}! Thao tác của {operator} bị từ chối để bảo vệ toàn vẹn dữ liệu."
-            }), 409
+        # 3. Kiểm tra xung đột khóa ở cả ô đích và ô nguồn (cả in-memory SLOT_LOCKS và DB locked_by)
+        for lock_sid in [s for s in [target_slot_id, old_slot_id] if s]:
+            slot_info = locked_slots.get(lock_sid, {})
+            current_lock = SLOT_LOCKS.get(lock_sid) or slot_info.get("locked_by")
+            if current_lock and current_lock != operator:
+                conn.rollback()
+                conn.close()
+                return jsonify({
+                    "code": "ERR_SLOT_LOCK_CONFLICT",
+                    "message": f"Xung đột tranh chấp (409 Conflict): Ô {lock_sid} đang bị khóa phân tán bởi {current_lock}! Thao tác của {operator} bị từ chối để bảo vệ toàn vẹn dữ liệu."
+                }), 409
 
         # 4. Kiểm tra sức chứa block đích trước khi xếp nếu container từ block khác chuyển sang
         target_block = target_slot["block"]

@@ -1923,6 +1923,24 @@ def reopen_port_call(call_id):
 
     conn = get_db()
     cur = conn.cursor()
+    cur.execute("SELECT call_id, status, vessel_name FROM tbl_port_calls WHERE call_id = ?", (call_id,))
+    pc = cur.fetchone()
+    if not pc:
+        conn.close()
+        return jsonify({
+            "code": "ERR_NOT_FOUND",
+            "error": f"Không tìm thấy lượt tàu {call_id}!",
+            "message": f"Không tìm thấy lượt tàu {call_id}!"
+        }), 404
+
+    if pc["status"] != "CLOSED":
+        conn.close()
+        return jsonify({
+            "code": "ERR_NOT_CLOSED",
+            "error": f"Chỉ được mở lại lượt tàu đã đóng đối soát (CLOSED). Trạng thái hiện tại của {call_id}: {pc['status']}",
+            "message": f"Chỉ được mở lại lượt tàu đã đóng đối soát (CLOSED). Trạng thái hiện tại của {call_id}: {pc['status']}"
+        }), 409
+
     cur.execute("UPDATE tbl_port_calls SET status = 'OPERATING', closed_at = NULL, change_reason = ? WHERE call_id = ?", (change_reason, call_id))
 
     # Tự động đồng bộ: Khi mở lại lượt tàu sang OPERATING, các cẩu bờ phục vụ tàu quay lại trạng thái WORKING

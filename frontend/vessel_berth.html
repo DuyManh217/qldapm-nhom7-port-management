@@ -1708,6 +1708,7 @@
           if (c.status === 'APPROVED') stColor = 'text-emerald-400 border-emerald-500/40';
           if (c.status === 'DISRUPTION') stColor = 'text-rose-400 border-rose-500/40';
           if (c.status === 'DEPARTED') stColor = 'text-slate-500 border-slate-700';
+          if (c.status === 'CANCELLED') stColor = 'text-rose-500 border-rose-700/50';
 
           return `
             <tr class="hover:bg-slate-800/40 transition">
@@ -1737,6 +1738,7 @@
                   <option value="DISRUPTION" ${c.status === 'DISRUPTION' ? 'selected' : ''} class="text-rose-400 bg-slate-900">DISRUPTION (Sự cố trễ)</option>
                   <option value="DEPARTED" ${c.status === 'DEPARTED' ? 'selected' : ''} class="text-slate-500 bg-slate-900">DEPARTED (Đã rời cảng)</option>
                   <option value="CLOSED" ${c.status === 'CLOSED' ? 'selected' : ''} class="text-purple-400 bg-slate-900">CLOSED (Đã đóng đối soát)</option>
+                  <option value="CANCELLED" ${c.status === 'CANCELLED' ? 'selected' : ''} class="text-rose-500 bg-slate-900">CANCELLED (Đã hủy)</option>
                 </select>
               </td>
               <td class="py-2 px-3 text-right space-x-1">
@@ -2607,6 +2609,10 @@
     async function submitReopenPortCall() {
       const callId = document.getElementById('reconcile-call-select').value;
       const reason = document.getElementById('reopen-reason-input').value.trim();
+      if (!callId) {
+        alert("Vui lòng chọn lượt tàu cần mở lại!");
+        return;
+      }
       if (!reason) {
         alert("Bắt buộc phải nhập lý do hồi tố!");
         return;
@@ -2619,7 +2625,7 @@
         });
         const result = await res.json();
         if (!res.ok) {
-          alert("Lỗi: " + result.error);
+          alert("Lỗi: " + (result.error || result.message || `HTTP ${res.status}`));
           return;
         }
         closeReopenModal();
@@ -2627,7 +2633,6 @@
         loadReconcileKpiData();
         loadBerthGanttData();
         loadCraneOperations();
-        loadBerthGanttData();
         loadTopKpis();
       } catch (err) {
         alert("Lỗi: " + err);

@@ -219,6 +219,22 @@ def refresh_token():
             "message": "Refresh token không hợp lệ hoặc đã bị thu hồi"
         }), 401
 
+    exp_raw = row["expiry_date"]
+    if exp_raw:
+        try:
+            exp_dt = exp_raw if isinstance(exp_raw, datetime) else datetime.strptime(str(exp_raw)[:19], "%Y-%m-%d %H:%M:%S")
+            if exp_dt < datetime.now():
+                cur.execute("UPDATE spms_refresh_tokens SET is_revoked = 1 WHERE token_value = ?", (rt,))
+                conn.commit()
+                conn.close()
+                return jsonify({
+                    "status": "ERROR",
+                    "code": "REFRESH_TOKEN_EXPIRED",
+                    "message": "Refresh token đã hết hạn, vui lòng đăng nhập lại"
+                }), 401
+        except ValueError:
+            pass
+
     if not row["is_active"] or row["is_locked"]:
         conn.close()
         return jsonify({

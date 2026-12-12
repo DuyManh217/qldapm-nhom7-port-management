@@ -1007,5 +1007,71 @@ class SPMSTestSuite(unittest.TestCase):
         self.assertIn('/auth-client.js', html)
         self.assertIn('SPMS_Vessel_Berth_KPIs.csv', html)
 
+    def test_63_refresh_token_rejects_expired(self):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT user_id FROM spms_users WHERE username = ?", ("admin",))
+        uid = cur.fetchone()["user_id"]
+        expired_rt = f"RT-EXPIRED-{int(time.time() * 1000)}"
+        cur.execute(
+            "INSERT INTO spms_refresh_tokens (token_id, user_id, token_value, expiry_date, is_revoked) VALUES (?, ?, ?, ?, 0)",
+            (f"TID-{int(time.time() * 1000)}", uid, expired_rt, "2020-01-01 00:00:00"),
+        )
+        conn.commit()
+        conn.close()
+
+        res = self.client.post("/api/v1/auth/refresh", json={"refresh_token": expired_rt})
+        self.assertEqual(res.status_code, 401)
+        self.assertEqual(res.get_json().get("code"), "REFRESH_TOKEN_EXPIRED")
+
+    def test_64_reopen_port_call_guards_not_found_and_non_closed(self):
+        appr_h = self._auth_headers("approver1")
+        # 1. Non-existent call_id -> 404
+        res_nf = self.client.post(
+            "/api/vessel-berth/port-calls/NON-EXISTENT-CALL/reopen",
+            json={"change_reason": "Kiểm tra không tồn tại"},
+            headers=appr_h,
+        )
+        self.assertEqual(res_nf.status_code, 404)
+
+        # 2. Non-CLOSED port call (PLANNED) -> 409
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT call_id FROM tbl_port_calls WHERE status != 'CLOSED' LIMIT 1")
+        row = cur.fetchone()
+        conn.close()
+        self.assertIsNotNone(row)
+        res_nc = self.client.post(
+            f"/api/vessel-berth/port-calls/{row['call_id']}/reopen",
+            json={"change_reason": "Thử mở lại chuyến chưa đóng"},
+            headers=appr_h,
+        )
+        self.assertEqual(res_nc.status_code, 409)
+
+    def test_65_atomic_move_checks_source_slot_lock(self):
+        op_h = self._auth_headers("operator1")
+        import yard_container_backend as ycb
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT container_no, slot_id FROM tbl_containers WHERE slot_id IS NOT NULL LIMIT 1")
+        cont = cur.fetchone()
+        cur.execute("SELECT slot_id FROM tbl_yard_slots WHERE status = 'AVAILABLE' AND slot_id LIKE '%-1' LIMIT 1")
+        target = cur.fetchone()
+        conn.close()
+        self.assertIsNotNone(cont)
+        self.assertIsNotNone(target)
+
+        ycb.SLOT_LOCKS[cont["slot_id"]] = "RTG-99"
+        try:
+            res = self.client.post(
+                "/api/v1/yard/atomic-move",
+                json={"container_no": cont["container_no"], "target_slot_id": target["slot_id"], "operator": "RTG-01"},
+                headers=op_h,
+            )
+            self.assertEqual(res.status_code, 409)
+            self.assertEqual(res.get_json().get("code"), "ERR_SLOT_LOCK_CONFLICT")
+        finally:
+            ycb.SLOT_LOCKS.pop(cont["slot_id"], None)
+
 if __name__ == "__main__":
     unittest.main()
