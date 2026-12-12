@@ -11,7 +11,7 @@ import unittest
 import time
 from flask import Flask, render_template, jsonify, send_from_directory
 
-# Add backend directory to path
+# Thêm thư mục backend vào đường dẫn sys.path
 backend_dir = os.path.dirname(os.path.abspath(__file__))
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
@@ -23,16 +23,16 @@ from auth_utils import jwt_required, role_required
 from swagger_docs import swagger_bp
 import db
 
-# Initialize database
+# Khởi tạo cơ sở dữ liệu
 db.init_db()
 
-# Templates from frontend folder
+# Thư mục chứa các tệp giao diện HTML từ frontend
 frontend_dir = os.path.abspath(os.path.join(backend_dir, "..", "frontend"))
 app = Flask(__name__, template_folder=frontend_dir)
 app.config['TEMPLATES_AUTO_RELOAD'] = True
 app.jinja_env.auto_reload = True
 
-# Register modules
+# Đăng ký các module Blueprint
 app.register_blueprint(vessel_berth_bp)
 app.register_blueprint(yard_container_bp)
 app.register_blueprint(auth_bp)
@@ -88,7 +88,7 @@ def db_info_endpoint():
 # Function: run_tests
 # Mục đích sử dụng: API kích hoạt chạy toàn bộ bộ kiểm thử tự động (47 test cases) thời gian thực và trả về kết quả JSON.
 # ------------------------------------------------------------------------------
-# REAL DYNAMIC AUTOMATED TESTS ENDPOINT
+# ENDPOINT CHẠY KIỂM THỬ TỰ ĐỘNG THỰC TẾ
 @app.route("/api/v1/tests/run-all", methods=["POST"])
 @jwt_required()
 @role_required("ROLE_ADMIN")
@@ -115,7 +115,7 @@ def run_tests():
     all_tests = extract_tests(suite)
 
     for test in all_tests:
-        # Prevent recursion if triggered from within integration test
+        # Tránh đệ quy nếu được kích hoạt từ bên trong bài kiểm thử tích hợp
         if "integration_tests_endpoint" in test._testMethodName:
             continue
 
@@ -128,7 +128,7 @@ def run_tests():
         raw_name = test._testMethodName
         test_id = raw_name.replace("test_", "TC_").upper()
         
-        # Categorize logically based on test intent
+        # Phân loại hợp lý dựa trên mục đích kiểm thử
         category = "Chức năng API"
         name_desc = raw_name
         if "swagger" in raw_name or "openapi" in raw_name:

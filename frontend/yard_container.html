@@ -375,7 +375,7 @@
         const card = document.createElement('div');
         card.className = "bg-slate-950 p-3 rounded-xl border border-slate-800 shadow";
         
-        // Header
+        // Tiêu đề Bay
         card.innerHTML = `
           <div class="text-xs font-bold text-slate-300 mb-2 flex justify-between items-center">
             <div class="flex items-center space-x-2">
@@ -404,19 +404,19 @@
         const tiersContainer = document.createElement('div');
         tiersContainer.className = "space-y-1.5";
 
-        // Tiers from 4 down to 1 (Top of stack down to ground)
+        // Duyệt các tầng (Tier) từ 4 xuống 1 (từ đỉnh chồng xuống mặt đất)
         for (let tier = 4; tier >= 1; tier--) {
           const tierRow = document.createElement('div');
           tierRow.className = "grid grid-cols-[42px_repeat(4,1fr)] gap-2";
 
-          // Tier indicator badge
+          // Nhãn hiển thị chỉ số tầng (Tier)
           const tierLabel = document.createElement('div');
           tierLabel.className = "flex flex-col items-center justify-center rounded bg-slate-800/50 border border-slate-700/50 text-[10px] font-mono font-bold " + 
             (tier === 1 ? "text-amber-400 border-amber-500/40 bg-amber-500/10" : (tier === 4 ? "text-purple-300" : "text-slate-400"));
           tierLabel.innerHTML = `<span>T${tier}</span><span class="text-[8px] text-slate-500">${tier === 1 ? 'ĐÁY' : (tier === 4 ? 'ĐỈNH' : '')}</span>`;
           tierRow.appendChild(tierLabel);
 
-          // 4 slots across rows 1 to 4
+          // 4 ô bãi tương ứng các hàng (Row) từ 1 đến 4
           for (let row = 1; row <= 4; row++) {
             const s = slotLookup[`${row}-${tier}`];
             if (!s) {
@@ -448,7 +448,7 @@
               `Bấm để chọn container ${s.container_no} cần chuyển` : 
               `Bấm để chọn ô trống ${s.slot_id} làm đích đến`;
 
-            // Info details for occupied container
+            // Thông tin chi tiết của container đang chiếm chỗ
             let detailsHtml = '<span class="text-slate-600 italic">-- TRỐNG --</span>';
             if (s.status === 'OCCUPIED') {
               const contData = containersCache[s.container_no];
@@ -474,7 +474,7 @@
 
         bayBox.appendChild(tiersContainer);
 
-        // Ground pavement footer
+        // Chân đế mặt nền bãi container
         const groundFooter = document.createElement('div');
         groundFooter.className = "mt-2 pt-1 border-t-2 border-dashed border-amber-600/40 flex items-center justify-center space-x-2 text-[10px] text-amber-500/70 font-mono";
         groundFooter.innerHTML = `<span>▲ MẶT ĐẤT BÃI CẢNG (GROUND LEVEL) ▲</span>`;
@@ -686,7 +686,7 @@
       loadBlock(currentBlock);
     }
 
-    // --- CRUD FUNCTIONS FOR CONTAINERS ---
+    // --- CÁC HÀM CRUD QUẢN LÝ CONTAINER ---
     // --------------------------------------------------------------------------
     // Function: openAddContainerModal
     // Mục đích sử dụng: Mở hộp thoại thêm mới container vào bãi.

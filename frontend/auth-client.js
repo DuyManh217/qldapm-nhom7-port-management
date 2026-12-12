@@ -393,7 +393,7 @@
         const result = await response.clone().json();
         message = result.message || result.error || message;
       } catch (error) {
-        // Keep the generic permission message when the endpoint does not return JSON.
+        // Giữ lại thông báo phân quyền mặc định khi endpoint không trả về JSON.
       }
       showToast(message);
       return response;

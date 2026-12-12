@@ -11,12 +11,6 @@ import json
 import re
 from datetime import datetime
 
-# ==============================================================================
-# POSTGRESQL & SQLITE MULTI-ENGINE DATABASE CONNECTOR
-# Thiết kế kỹ thuật: Đào Duy Mạnh - Technical Lead / Solution Architect
-# Hỗ trợ kết nối máy chủ PostgreSQL 17 (Database: spms_db @ 127.0.0.1:5432)
-# Tự động chuyển đổi mượt mà sang SQLite nếu máy chủ PostgreSQL chưa khả dụng.
-# ==============================================================================
 try:
     import psycopg2
     from psycopg2.extras import DictCursor
@@ -24,7 +18,7 @@ try:
 except ImportError:
     HAS_PSYCOPG2 = False
 
-# Load .env if present
+# Tải biến môi trường từ tệp .env nếu tồn tại
 try:
     from dotenv import load_dotenv
     _env_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
@@ -726,7 +720,7 @@ def init_db():
 
     conn.commit()
 
-    # Seed data if empty
+    # Khởi tạo dữ liệu mẫu nếu bảng đang trống
     cur.execute("SELECT COUNT(*) FROM tbl_berths;")
     if cur.fetchone()[0] == 0:
         seed_data(conn)
@@ -757,7 +751,7 @@ def init_db():
 # ------------------------------------------------------------------------------
 def seed_data(conn):
     cur = conn.cursor()
-    # Seed berths
+    # Khởi tạo dữ liệu mẫu cầu bến
     berths = [
         ("B1", "Cầu bến B1", 0.0, 300.0, 16.0, "CAT_LAI"),
         ("B2", "Cầu bến B2", 300.0, 600.0, 16.0, "CAT_LAI"),
@@ -768,7 +762,7 @@ def seed_data(conn):
     ]
     cur.executemany("INSERT INTO tbl_berths (berth_id, name, start_meter, end_meter, depth_draft, port) VALUES (?,?,?,?,?,?)", berths)
 
-    # Seed vessels
+    # Khởi tạo dữ liệu mẫu tàu biển
     vessels = [
         ("9321483", "EVER GIVEN", "Evergreen", 400.0, 59.0, 16.0, 220940, 20124),
         ("9811000", "MAERSK MC-KINNEY", "Maersk Line", 399.0, 59.0, 16.0, 194849, 18270),
@@ -785,7 +779,7 @@ def seed_data(conn):
     ]
     cur.executemany("INSERT INTO tbl_vessels (imo, name, carrier, loa, beam, max_draft, dwt, teu) VALUES (?,?,?,?,?,?,?,?)", vessels)
 
-    # Seed port calls
+    # Khởi tạo dữ liệu mẫu lượt tàu cập cảng
     calls = [
         ("CALL-2026-001", "9110023", "HAI AN BELL", "B1", 50.0, 220.0, "2026-11-07 06:00", "2026-11-07 18:00", "MOORED", "2026-11-07 05:30", "2026-11-07 18:00", 450, 520, 650, 970),
         ("CALL-2026-002", "9234567", "TAN CANG GLORY", "B2", 350.0, 540.0, "2026-11-07 08:00", "2026-11-07 22:00", "OPERATING", "2026-11-07 07:15", "2026-11-07 22:00", 780, 600, 420, 1380),
@@ -801,7 +795,7 @@ def seed_data(conn):
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     """, calls)
 
-    # Seed berth plan versions (WF-VB-04)
+    # Khởi tạo dữ liệu mẫu phiên bản kế hoạch bến (WF-VB-04)
     versions = [
         ("V.13", "Bản Kế hoạch Bến Tuần 42/2026", "OFFICIAL_PUBLISHED", "Nguyễn Văn B (ACT_BP)", "Trần Minh D (ACT_PA)", "2026-10-18 10:00", "Đã công bố chính thức và khóa thực hiện", 1),
         ("V.14", "Bản Kế hoạch Phân bổ Cầu bến Tuần 43/2026", "PENDING_APPROVAL", "Nguyễn Văn B (ACT_BP)", None, None, "Đang chờ Trưởng phòng Điều độ phê duyệt", 0),
@@ -811,7 +805,7 @@ def seed_data(conn):
     VALUES (?,?,?,?,?,?,?,?)
     """, versions)
 
-    # Seed milestones (WF-VB-02 & WF-VB-05)
+    # Khởi tạo dữ liệu mẫu các mốc sự kiện (WF-VB-02 & WF-VB-05)
     milestones = [
         # MSC GEMMA (PC-2609-014)
         ("PC-2609-014", "ETA", "Thời gian đến phao số 0", "2026-10-18 12:00", "2026-10-18 12:30", "2026-10-18 13:15", 89.0, "2026-10-18 13:15", "AI_ENGINE", None, "CONFIRMED"),
@@ -842,7 +836,7 @@ def seed_data(conn):
     VALUES (?,?,?,?,?,?,?,?,?,?,?)
     """, milestones)
 
-    # Seed nautical services (WF-VB-05)
+    # Khởi tạo dữ liệu mẫu dịch vụ hàng hải (WF-VB-05)
     services = [
         ("PC-2609-014", "Hoa tiêu (Pilot)", "Hoa tiêu Hàng hải KV", "2026-10-18 19:00", "Phao số 0", "CONFIRMED", "2026-10-18 19:05"),
         ("PC-2609-014", "Lai dắt (Tugboat)", "Tugboat-01, Tugboat-02", "2026-10-18 19:45", "Khu quay trở", "REQUESTED", None),
@@ -853,7 +847,7 @@ def seed_data(conn):
     VALUES (?,?,?,?,?,?,?)
     """, services)
 
-    # Seed readiness checklist (WF-VB-05)
+    # Khởi tạo dữ liệu mẫu danh sách kiểm tra sẵn sàng (WF-VB-05)
     checklist = [
         ("PC-2609-014", 1, "Bến trống & Đệm va an toàn", "PASS", "ACT_RO (18/10 18:30)", "Kiểm tra đo đạc đạt chuẩn 15m"),
         ("PC-2609-014", 2, "Điều kiện Thời tiết & Thủy triều", "PASS", "Trạm Khí tượng", "Gió cấp 4 < cấp 6; Tầm nhìn 3 hải lý; Triều cường +2.4m"),
@@ -866,7 +860,7 @@ def seed_data(conn):
     VALUES (?,?,?,?,?,?)
     """, checklist)
 
-    # Seed crane assignments (WF-VB-06)
+    # Khởi tạo dữ liệu mẫu phân bổ cẩu bờ (WF-VB-06)
     cranes = [
         ("PC-2609-012", "QC-05", "Bay 14", 540, 480, "WORKING", 28.5),
         ("PC-2609-012", "QC-06", "Bay 22", 540, 470, "WORKING", 28.5),
@@ -879,7 +873,7 @@ def seed_data(conn):
     VALUES (?,?,?,?,?,?,?)
     """, cranes)
 
-    # Seed yard slots
+    # Khởi tạo dữ liệu mẫu các ô bãi container
     slots = []
     for b in ["A", "B", "C"]:
         for bay in range(1, 5):
@@ -890,7 +884,7 @@ def seed_data(conn):
                     slots.append((slot_id, b, bay, row, tier, is_reefer_plug, "AVAILABLE", None, None))
     cur.executemany("INSERT INTO tbl_yard_slots (slot_id, block, bay, row, tier, is_reefer_plug, status, container_no, locked_by) VALUES (?,?,?,?,?,?,?,?,?)", slots)
 
-    # Seed containers
+    # Khởi tạo dữ liệu mẫu container
     containers = [
         ("EMCU8921470", "40HC", 28400.0, 0, None, 0, None, "A-01-01-1"),
         ("MSCU1294801", "20GP", 14200.0, 0, None, 0, None, "A-01-01-2"),
@@ -903,7 +897,7 @@ def seed_data(conn):
     VALUES (?,?,?,?,?,?,?,?)
     """, containers)
 
-    # Update occupied slots
+    # Cập nhật trạng thái các ô bãi đã có container chiếm chỗ
     for c in containers:
         cur.execute("UPDATE tbl_yard_slots SET status = 'OCCUPIED', container_no = ? WHERE slot_id = ?", (c[0], c[7]))
 
@@ -917,12 +911,12 @@ def seed_auth_data(conn):
     try:
         from auth_utils import hash_password
     except ImportError:
-        # Fallback if imported from parent directory
+        # Dự phòng đường dẫn nếu được import từ thư mục cha
         from backend.auth_utils import hash_password
 
     cur = conn.cursor()
 
-    # 1. Seed Roles
+    # 1. Khởi tạo danh mục vai trò (Roles)
     roles = [
         ("ROLE_ADMIN", "Quản trị viên Hệ thống", "Toàn quyền quản trị danh mục, người dùng, hệ thống và audit log"),
         ("ROLE_DISPATCHER", "Điều độ viên Cảng biển", "Lập kế hoạch cầu bến, điều động tàu, phân bổ ô bãi và cẩu"),
@@ -933,7 +927,7 @@ def seed_auth_data(conn):
     ]
     cur.executemany("INSERT INTO spms_roles (role_id, role_name, description) VALUES (?,?,?)", roles)
 
-    # 2. Seed Permissions
+    # 2. Khởi tạo danh mục quyền hạn (Permissions)
     permissions = [
         ("system:admin", "Quản trị toàn hệ thống", "AUTH", "Toàn quyền cấu hình và quản trị hệ thống"),
         ("user:manage", "Quản lý tài khoản người dùng", "AUTH", "Xem, tạo, sửa và khóa tài khoản"),
@@ -949,9 +943,9 @@ def seed_auth_data(conn):
     ]
     cur.executemany("INSERT INTO spms_permissions (permission_id, permission_name, module, description) VALUES (?,?,?,?)", permissions)
 
-    # 3. Seed Role-Permissions
+    # 3. Khởi tạo phân quyền Vai trò - Quyền hạn (Role-Permissions)
     role_perms = [
-        # ADMIN: All permissions
+        # Quản trị viên (ADMIN): Toàn bộ quyền hạn
         ("ROLE_ADMIN", "system:admin"),
         ("ROLE_ADMIN", "user:manage"),
         ("ROLE_ADMIN", "audit:read"),
@@ -963,28 +957,28 @@ def seed_auth_data(conn):
         ("ROLE_ADMIN", "container:manage"),
         ("ROLE_ADMIN", "gate:control"),
         ("ROLE_ADMIN", "billing:manage"),
-        # DISPATCHER
+        # Điều độ viên (DISPATCHER)
         ("ROLE_DISPATCHER", "vessel:read"),
         ("ROLE_DISPATCHER", "vessel:manage"),
         ("ROLE_DISPATCHER", "berth:optimize"),
         ("ROLE_DISPATCHER", "yard:read"),
         ("ROLE_DISPATCHER", "yard:move"),
-        # OPERATOR
+        # Nhân viên vận hành (OPERATOR)
         ("ROLE_OPERATOR", "yard:read"),
         ("ROLE_OPERATOR", "yard:move"),
         ("ROLE_OPERATOR", "container:manage"),
-        # SECURITY
+        # Nhân viên an ninh (SECURITY)
         ("ROLE_SECURITY", "gate:control"),
         ("ROLE_SECURITY", "yard:read"),
-        # ACCOUNTANT
+        # Kế toán (ACCOUNTANT)
         ("ROLE_ACCOUNTANT", "billing:manage"),
-        # CUSTOMER
+        # Khách hàng (CUSTOMER)
         ("ROLE_CUSTOMER", "vessel:read"),
         ("ROLE_CUSTOMER", "yard:read"),
     ]
     cur.executemany("INSERT INTO spms_role_permissions (role_id, permission_id) VALUES (?,?)", role_perms)
 
-    # 4. Seed Users
+    # 4. Khởi tạo danh sách tài khoản người dùng mẫu
     default_users = [
         ("USR-001", "admin", "Admin@123", "Nguyễn Văn Quản Trị", "admin.spms@saigonnewport.com.vn", "0901234567", "ALL", "Phòng CNTT", "ROLE_ADMIN"),
         ("USR-002", "dispatcher1", "Dispatch@123", "Trần Đình Điều Độ", "dieu_do.catlai@saigonnewport.com.vn", "0902345678", "CTL", "Phòng Điều độ Tàu & Yard", "ROLE_DISPATCHER"),
@@ -1040,5 +1034,5 @@ def ensure_approver_role_and_user(conn):
     conn.commit()
 
 
-# Initialize database on module import
+# Khởi tạo cơ sở dữ liệu ngay khi import module
 init_db()

@@ -16,7 +16,7 @@ from auth_utils import jwt_required, role_required, get_actor_username
 
 yard_container_bp = Blueprint('yard_container', __name__)
 
-# Distributed in-memory locks table for concurrency simulation
+# Bảng khóa phân tán trong bộ nhớ dùng để mô phỏng xử lý đồng thời
 SLOT_LOCKS = {}
 
 # ------------------------------------------------------------------------------
@@ -28,7 +28,7 @@ SLOT_LOCKS = {}
 def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
     old_slot_id = container_data.get("slot_id")
 
-    # 1. Container cannot move to its current slot
+    # 1. Container không thể di chuyển vào chính vị trí ô hiện tại của nó
     if target_slot_id == old_slot_id:
         return False, f"Container {container_data.get('container_no')} hiện đã đang ở ô {target_slot_id} rồi!"
 
@@ -46,7 +46,7 @@ def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
             conn.close()
         return ok, msg
 
-    # 2. Check if the container is blocked by a container above it at current location
+    # 2. Kiểm tra container có đang bị container khác đè ở tầng phía trên hay không
     if old_slot_id:
         o_block, o_bay, o_row, o_tier = old_slot_id.split("-")
         above_old_id = f"{o_block}-{int(o_bay):02d}-{int(o_row):02d}-{int(o_tier)+1}"
@@ -65,10 +65,10 @@ def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
     if slot["status"] == "OCCUPIED":
         return _finish(False, f"Ô bãi {target_slot_id} hiện đang có container chiếm giữ.")
 
-    # 3. Ground support & Heavy on light rule
+    # 3. Quy tắc nền đỡ vững chắc và nặng dưới nhẹ trên
     if tier > 1:
         below_id = f"{block}-{bay:02d}-{row:02d}-{tier-1}"
-        # Cannot stack on its own position
+        # Không thể xếp chồng lên chính vị trí cũ của bản thân container
         if below_id == old_slot_id:
             return _finish(False, f"Vi phạm trọng lực: Không thể xếp container đè lên vị trí của chính nó! Ô bên dưới ({below_id}) sẽ bị trống khi cẩu nhấc container này lên.")
 
@@ -80,7 +80,7 @@ def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
         cur.execute("SELECT * FROM tbl_containers WHERE container_no = ?;", (below_slot["container_no"],))
         below_cont = cur.fetchone()
         if below_cont:
-            # 3.1. Size compatibility (40ft cannot stack on 20ft)
+            # 3.1. Tương thích kích thước (container 40ft không được xếp lên container 20ft)
             upper_iso = container_data.get("iso_type", "")
             below_iso = below_cont["iso_type"] or ""
             is_upper_40 = ("40" in upper_iso or "45" in upper_iso)
@@ -88,20 +88,20 @@ def evaluate_stacking_rules(container_data, target_slot_id, conn=None):
             if is_upper_40 and is_below_20:
                 return _finish(False, f"Vi phạm kết cấu chịu lực: Không thể xếp container 40ft ({upper_iso}) đè lên container 20ft ({below_iso}) tại {below_id} vì bị hẫng 2 đầu chịu lực!")
 
-            # 3.2. Weight hierarchy (Heavy on light)
+            # 3.2. Phân cấp trọng lượng (nặng dưới, nhẹ trên)
             below_w = below_cont["weight_kg"] or 20000.0
             upper_w = container_data.get("weight_kg", 20000.0)
             if upper_w > below_w * 1.1:
                 return _finish(False, f"Vi phạm nguyên tắc xếp bãi: Container nặng ({upper_w}kg) không được đặt lên container nhẹ ({below_w}kg) tại {below_id}.")
 
-    # 4. Reefer rule
+    # 4. Quy tắc kiểm tra ổ cắm điện cho container lạnh (Reefer)
     if container_data.get("is_reefer"):
         if not slot["is_reefer_plug"]:
             return _finish(False, f"Vi phạm thiết bị: Ô {target_slot_id} không có ổ cắm điện 3 pha 380V cho container lạnh!")
         if tier > 3:
             return _finish(False, f"Vi phạm an toàn lao động: Container lạnh không được xếp quá Tầng 3 (hiện tại Tầng {tier}) để thợ điện cắm rút an toàn.")
 
-    # 5. Hazardous IMDG rule
+    # 5. Quy tắc cách ly an toàn hàng nguy hiểm IMDG
     if container_data.get("is_hazardous"):
         for adj_bay in [bay - 1, bay + 1]:
             if 1 <= adj_bay <= 4:
@@ -154,7 +154,7 @@ def _record_yard_alert(cur, severity, code, container_no, slot_id, message):
     """, (alert_id, severity, code, container_no, slot_id, message, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
     return alert_id
 
-# --- REST APIS FOR YARD & CONTAINER ---
+# --- CÁC REST API QUẢN LÝ BÃI VÀ CONTAINER ---
 
 # ------------------------------------------------------------------------------
 # Function: get_yard_blocks
@@ -200,7 +200,7 @@ def get_yard_slots():
     for r in cur.fetchall():
         d = dict(r)
         d["is_reefer_plug"] = bool(d["is_reefer_plug"])
-        # Check active distributed lock
+        # Kiểm tra khóa phân tán đang hoạt động
         if d["slot_id"] in SLOT_LOCKS:
             d["locked_by"] = SLOT_LOCKS[d["slot_id"]]
         slots.append(d)
@@ -461,7 +461,7 @@ def get_yard_alerts():
     conn.close()
     return jsonify(alerts)
 
-# --- DYNAMIC KPI METRICS FOR YARD ---
+# --- CÁC CHỈ SỐ KPI ĐỘNG CHO BÃI CONTAINER ---
 
 # ------------------------------------------------------------------------------
 # Function: get_yard_kpi
@@ -504,7 +504,7 @@ def get_yard_kpi():
         "distributed_lock_status": "ACTIVE (Redis Pessimistic)"
     })
 
-# --- ATOMIC CONTAINER MOVEMENT ENGINE WITH DISTRIBUTED LOCK ---
+# --- ĐỘNG CƠ DI CHUYỂN CONTAINER NGUYÊN TỬ KÈM KHÓA PHÂN TÁN ---
 
 # ------------------------------------------------------------------------------
 # Function: _execute_slot_transfer
@@ -664,7 +664,7 @@ def assign_container_slot(container_no):
     operator = data.get("operator") or get_actor_username() or "RTG-01"
     return _execute_slot_transfer(container_no.strip().upper(), target_slot_id, operator, mode="assign")
 
-# --- REAL RACE CONDITION CONCURRENCY SIMULATION ENDPOINT ---
+# --- ENDPOINT MÔ PHỎNG XUNG ĐỘT ĐỒNG THỜI (RACE CONDITION) ---
 
 # ------------------------------------------------------------------------------
 # Function: simulate_race_condition
@@ -680,10 +680,10 @@ def simulate_race_condition():
     op1 = data.get("operator_1", "RTG-01")
     op2 = data.get("operator_2", "RTG-02")
 
-    # Operator 1 locks the slot
+    # Nhân viên vận hành 1 thực hiện khóa ô bãi
     SLOT_LOCKS[target_slot] = op1
 
-    # Operator 2 attempts to lock the slot immediately -> 409
+    # Nhân viên vận hành 2 thử khóa cùng ô bãi ngay lập tức -> trả về lỗi 409
     return jsonify({
         "code": "ERR_SLOT_LOCK_CONFLICT",
         "status_code": 409,
@@ -709,7 +709,7 @@ def reset_yard():
         }), 403
     conn = get_db()
     cur = conn.cursor()
-    # Clean tables and re-seed
+    # Dọn sạch dữ liệu bảng và khởi tạo lại dữ liệu mẫu
     cur.execute("DELETE FROM tbl_yard_alerts;")
     cur.execute("DELETE FROM tbl_containers;")
     cur.execute("DELETE FROM tbl_yard_slots;")
